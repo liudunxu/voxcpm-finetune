@@ -49,7 +49,7 @@
 | `omnivoice_prod_v2.jsonl` | 182 → **118**（删 vi 32 + ms 32） | th 32 / tl 30 / id 32 / zh 12 / en 12 |
 | `fleurs_test_holdout_20260917.jsonl` | 150 → **90** | th / tl / id 各 30 |
 | `acoustic_regressions_20260917.jsonl` | 3 → **2**（删 ms 1） | th 1 / id 1 |
-| `refrob_20261012_*.jsonl`（6 份） | **删除并重建**为 `refrob_20261019_*.jsonl` | 6 条件 × 18 条，见 [ref_robustness_plan_20261012.md](ref_robustness_plan_20261012.md) |
+| `refrob_20261012_*.jsonl`（6 份） | **删除并重建**为 `refrob_20261019_*.jsonl` | 6 条件 × 18 条，见 [ref_robustness.md](ref_robustness.md) |
 
 ⇒ **旧报告的总体聚合不再可复现**（含 base 总体 CER 0.0774 这类跨语种均值、以及「r8 的 267 条训练记录覆盖 95/182 条 v2 文本」里的 182 —— 那是**过滤前口径**，历史事实不改写）。但 `evaluate()` 逐 case 独立、`by_lang` 按语种聚合，**th/tl/id 的分语种数字仍然有效、仍可跨轮对照**。
 

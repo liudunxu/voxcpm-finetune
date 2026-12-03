@@ -3,7 +3,7 @@
 > 本文件是 `AGENTS.md`「踩坑与约定」的**详细版**：AGENTS.md 只留会改变下一步动作的一行规则，
 > 这里是那些规则的原始依据——实测数字、复现过程与调研明细，**原文照录，未做删减**。
 > 改代码或重跑流程前先查这里，别重复踩。其它专题另有归属：验收口径 `docs/qc_gates.md`、
-> 训练记录 `docs/runs.md`、语料调研 `docs/corpus_sourcing.md`、质量实测 `docs/quality_20260917.md`、
+> 训练记录 `docs/runs.md`、语料调研 `docs/corpus_sourcing.md`、质量实测 `docs/experiments_20260917_18.md`、
 > 推理链 `docs/inference_chain_audit.md`。
 
 - **2026-10-31 长实验名可使DataLoader挂起**：r39首次目录加上`run/runtime/tmp/pymp-XXXXXXXX/listener-XXXXXXXX`达109字节，

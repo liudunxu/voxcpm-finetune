@@ -130,4 +130,4 @@ OmniVoice 的 `docs/whisper_runtime_20260920.md`（实际仓库为
 `/Users/dunxu.liu/workspace/others/OmniVoice`）。
 本地新增15项回归旧源码12失败，修后通过；完整530项通过，另5项缺fixture在旧源码同样报错。
 应用实际仓库后150项相关回归通过；服务端修复已push `7f678b4`，未部署。
-成片诊断见 `video_review_20260920_th.md`。部署后有界 GPU 复测通过，才恢复选型对照。
+成片诊断见 `video_reviews.md`。部署后有界 GPU 复测通过，才恢复选型对照。

@@ -24,7 +24,7 @@ from scipy.signal import butter, filtfilt, lfilter
 from .pipeline import _frame_hop, _frame_rms, _read_manifest, _write_jsonl, load_wav_mono
 
 # profile 矩阵冻结：两类用户圈定的退化（串音 / 低通）各两档 severity + 一个组合档。
-# 增删退化类型必须连文档（docs/ref_robustness_plan_20261012.md）一起改，别散落字面量。
+# 增删退化类型必须连文档（docs/ref_robustness.md）一起改，别散落字面量。
 PROFILES: dict[str, dict] = {
     "babble_sir15": {"kind": "babble", "sir_db": 15.0, "severity": "moderate"},
     "babble_sir8": {"kind": "babble", "sir_db": 8.0, "severity": "severe"},
