@@ -19,6 +19,10 @@ AGENTS.md 2026-11-19 平替调研），剩余收益只在三处，按成本排�
    tl 可信 ref=0 的唯一现货出路）；Expresso en 访问核许可；母语评审包（ID/TH/TL）回传催办——
    不回传则任何语言质量结论都无法认证；UAT 新失败形态（句末专名重复）入评测集。
 
+4. **[ ] VoxCPM submodule bump 冒烟（2026-12-03 核查，未执行）**：上游 `300e426` 仅预处理提速（`preprocessing_num_workers`）有用，
+   但其按首行推断 schema；在 GPU 机用 r50 `train.jsonl`/`val.jsonl` 各跑一次旧/新 `load_audio_text_datasets`，
+   行数、列、`duration`/`ref_audio` 一致才 bump，并在 `yaml_builder.DEFAULTS` 加 `preprocessing_num_workers: 8`。基座权重已是最新，无需更新。
+
 明确不做：超参重扫、加量、同配方 soup、Granary 加比重、换引擎（无四条件全满足的开源平替）。
 
 ## ⏸ 2026-11-23 19:25 关机现场（下次开机先读这里）

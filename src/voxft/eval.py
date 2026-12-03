@@ -259,7 +259,7 @@ def summarize_report(path: str) -> dict:
 def evaluate(target: str, lang: str, texts: list[str | dict],
              base: str | None = None, ref_audio: str | None = None,
              control: str | None = None, seed: int = 42, *,
-             seeds: list[int] | None = None, cfg_value: float = 2.0,
+             seeds: list[int] | None = None, cfg_value: float = 1.8,
              inference_timesteps: int = 20,
              shard: tuple[int, int] | None = None, progress=None,
              lora_strength: float = 1.0) -> dict:
@@ -646,7 +646,7 @@ def main() -> None:
     ap.add_argument("--control", default=None)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--seeds", nargs="+", type=int, help="覆盖每个 case 的 seed，推荐 42 43 44")
-    ap.add_argument("--cfg-value", type=float, default=2.0)
+    ap.add_argument("--cfg-value", type=float, default=1.8)  # 线上生产值
     ap.add_argument("--inference-timesteps", type=int, default=20)
     ap.add_argument("--lora-strength", type=float, default=1.0,
                     help="已加载 LoRA 的增量强度（0=基座，1=原 LoRA），不改变训练配置")

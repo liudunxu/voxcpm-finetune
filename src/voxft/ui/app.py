@@ -871,8 +871,8 @@ def build_ui() -> gr.Blocks:
                          "frustrated, holding back anger", "surprised, in disbelief"],
                         a_ctrl)
             with gr.Row():
-                a_cfg = gr.Slider(1.0, 4.0, 2.0, step=0.1,
-                                  label="cfg_value（偏高更贴文本但更僵，去念稿感试 1.2-1.6）")
+                a_cfg = gr.Slider(1.0, 4.0, 1.8, step=0.1,
+                                  label="cfg_value（线上 1.8；偏高更贴文本但更僵，去念稿感试 1.2-1.6）")
                 a_steps = gr.Slider(4, 32, 20, step=1, label="inference_timesteps")
                 a_seed = gr.Number(42, label="seed（固定才可比）", precision=0)
             a_btn = gr.Button("合成", variant="primary")

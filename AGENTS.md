@@ -24,7 +24,7 @@ VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语�
   表中「VoxCPM 0.5B」指 **VoxCPM1**；**VoxCPM2 主干实测 2,290,004,544 参数（约 2.29B，BF16，HF safetensors 元数据）**，
   AudioVAE 单独 `audiovae.pth` 约 360MB；LoRA 可训参数 DiT-only rank32 约 334 万 / r48 enable_lm 约 1809 万（<1% 基座）。
   本仓库 submodule 钉 `f772e49`（2026-09-02）= **2.0.3-33-gf772e49**，官方最新 tag 仍 2.0.3，上游 main 已领先 13 提交
-  （`300e426`），bump 须单独评估不改旧冻结产物。生产仍 VoxCPM2+r50 LoRA，不切换；任何「更好」宣称须过本项目
+  （`300e426`），bump 须单独评估不改旧冻结产物。**2026-12-03 复核**：HF `openbmb/VoxCPM2` 权重自 2026-08-18 未变（其后仅 README），本项目快照 `32279eff` 即最新权重；上游 13 提交为文档/i18n/Hub 路径解析与训练数据预处理并行化（`f0c787f`，新增 `preprocessing_num_workers`），后者改为**按清单首行推断 datasets schema**，本项目清单逐行字段不齐，可能直接报错或丢列 ⇒ 暂不 bump，须先在 GPU 机用 r50 清单冒烟（加载行数/列与旧版一致）再升。生产仍 VoxCPM2+r50 LoRA，不切换；任何「更好」宣称须过本项目
   分语种验收门（≥3 seed + 母语评审）才算数。**同日补充近 3 个月（2026-08~11）新模型复查**：
   Higgs TTS 3（bosonai/higgs-tts-3-4b，4B，HF 卡 2026-09-04 更新）102 语且 th/tl/id/vi 全在自报 WER/CER<5
   精调档，是唯一全覆盖候选，但**研究/非商业许可**，嵌入产品/服务需 Boson AI 单独商业授权
@@ -263,7 +263,7 @@ cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetu
 其配音生产链路：基座模型 + 参考音频零样本克隆，强依赖 `reference_wav_path` 克隆与逐语言文本归一化；生产自 2026-11-11 起叠本仓库 r50 LoRA（早期为纯基座零样本）。据此：
 - **微调方式首选 LoRA**：全量微调更易损害参考音频克隆泛化（生产核心能力）；r=32 说话人适配 / r=64 语言风格适配（本项目默认 64/64/dropout 0.05），`enable_dit: true` 必开
 - **数据必须保留克隆能力**：30–50% 样本带已验证同说话人 `ref_audio`（默认目标 0.5，其中 ref+control 目标 0.3）；缺少可靠身份不强凑。跨语言同人 ref 以 `reference_only=true` 行导入，与目标共用真实身份；中英文回放不是跨语言同人 ref 的替代品
-- **试听/推理默认参数**：`cfg_value=2.0`、`inference_timesteps=20`（生产基线 10，本项目默认 20 换更高音质）、`retry_badcase=True`（max_times=3、ratio_threshold=6.0）；音频坏例重试时降 CFG 至 1.2–1.6 并加步数
+- **试听/推理默认参数**：`cfg_value=1.8`（2026-12-03 起与线上一致，旧报告各自记录了实际 cfg）、`inference_timesteps=20`（生产基线 10，本项目默认 20 换更高音质）、`retry_badcase=True`（max_times=3、ratio_threshold=6.0）；音频坏例重试时降 CFG 至 1.2–1.6 并加步数
 - 跨语言（中文/英文→Tagalog/泰语/印尼语）：**联合模型是目标，分语种验收是前提**（原「先分别训各语种 LoRA，不要一上来做联合模型」已作废）。基座无语种槽位，联合在训练侧就是普通多源混合，不改 submodule 也不改超参。归因靠四条硬规则：① 训练前先用同一份多语种 case 跑 `eval base` 拿分语种基线；② 看报告 `by_lang`，**任一语种相对基座退化即整轮不通过**，不许用「平均变好」掩盖；③ 至少给 TH 留一个分语种 LoRA 作对照，用来区分「联合不如单语」与「该语种数据不够」；④ 某语种退化或盲听判差 → 该语种退回独立 LoRA，其余继续联合。配比：th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5（全局共享，不按语种各配一份），**等权而非按数据量分配**，缺口不重分配给其他语种。数据准备顺序 TH → TL → ID（是准备顺序不是训练顺序）。id 首轮表演档为 0，只验发音与口语韵律，不声称情绪改善
 
 ### 线上真实调用口径（本轮从 OmniVoice 源码与归档 payload 逐条核实，微调要对齐这个）

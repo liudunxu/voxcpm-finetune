@@ -148,7 +148,7 @@ def _run(model, kwargs: dict, *, lora_strength: float | None = None) -> tuple[st
 def synthesize(text: str, base_path: str | None = None,
                lora_dir: str | None = None,
                ref_audio: str | None = None, ref_text: str | None = None,
-               cfg_value: float = 2.0, inference_timesteps: int = 20,
+               cfg_value: float = 1.8, inference_timesteps: int = 20,
                seed: int | None = None, control: str | None = None
                ) -> tuple[str, float]:
     """生成语音，返回 (wav 路径, 耗时秒)。control 为情绪/语气 prompt（中英文）。"""
@@ -159,7 +159,7 @@ def synthesize(text: str, base_path: str | None = None,
 
 def synthesize_ab(text: str, base_path: str | None, lora_dir: str,
                   ref_audio: str | None = None, ref_text: str | None = None,
-                  cfg_value: float = 2.0, inference_timesteps: int = 20,
+                  cfg_value: float = 1.8, inference_timesteps: int = 20,
                   seed: int = 42, control: str | None = None):
     """A/B 对比：带 LoRA 结构的同一模型禁用/启用适配器，参数与权重先严格核验。
 
