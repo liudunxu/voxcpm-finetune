@@ -47,4 +47,3 @@ DATA_PROCESSED = _DATA_ROOT / "processed"
 CONFIG_DIR = ROOT / "configs"
 CHECKPOINT_DIR = Path(os.environ.get("VOXFT_CKPT_ROOT") or (ROOT / "checkpoints"))
 VOXCPM_REPO = ROOT / "third_party" / "VoxCPM"
-MODEL_DIR = ROOT / "models"

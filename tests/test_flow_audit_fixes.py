@@ -1,5 +1,4 @@
 """流程审计修复的回归测试：假停止/桥接断流/坏权重/半截下载/评测续跑等。"""
-import io
 import json
 import os
 import signal

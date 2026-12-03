@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## 项目简介
-VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语料的下载与加工、跨语言（中文→目标语言）混合微调、LoRA/全量训练管理、wandb 监控、LoRA merge、HuggingFace 同步。**目标是三语种（th/tl/id）联合微调：一个 LoRA 同时提升这几种语言的配音质量，但验收必须分语种做**（vi/ms 已于 2026-10-19 退出目标语种，见「当前生效边界」）。Gradio 页面端口 **6006**。
+VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语料的下载与加工、跨语言（中文→目标语言）混合微调、LoRA/全量训练管理、SwanLab 监控、LoRA merge、HuggingFace 同步。**目标是多语种联合微调（`TARGET_LANGS=(th,tl,id,vi,en)`，vi/en 于 2026-11-17 加入，ms 仍退出）：一个 LoRA 同时提升这几种语言的配音质量，但验收必须分语种做**（见「当前生效边界」）。Gradio 页面端口 **6006**。
 
 ## 当前生效边界（2026-10-19 核验）
 
@@ -157,7 +157,7 @@ VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语�
   同完成子集base/r30/r31 CER：ID2.2746/1.7111/1.6828%、TH5.6666/4.5307/5.3608%、TL5.0936/1.3836/1.4708%（仅25条）。
   部分总体不能比全量；5097条CER验算、条件/模型核验未发现评分实现错误。TH两条严重坏例贡献约78%净增量，
   其中一条实际WAV近全静音。**未完成三语种验收、不晋级**；原因与下一轮条件方案见`docs/r31_eval_audit_20261030.md`。
-- **目标语种收缩为 th / tl / id（用户 2026-10-19 决定）**：不再微调 VN（vi）与 MY（ms），优先 id / PH(tl) / th。`TARGET_LANGS`、eval 语种白名单（`SAMPLE_TEXTS`/`WER_LANGS`）、registry 的 7 个 vi/ms 源、UI 文案与配比全部同步收缩；混合配比改为 **th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5**。**代价要说清**：`omnivoice_prod_v2.jsonl` 从 182 条过滤到 118 条，所以旧报告的**总体聚合**（含 base 总体 CER 0.0774、model_card 的 910 条生成）不再可复现；但 `evaluate()` 逐 case 独立、`by_lang` 按语种聚合 ⇒ **th/tl/id 的分语种数字仍然有效、仍可跨轮对照**。归档态的 vi/ms case 文件（v1 `omnivoice_prod.jsonl`、`id_ms_prosody_probe.jsonl`、`production_vi_*`、`cfg_stability_feedback_20260924.jsonl`、`roughness_model_ab_*.json`）字节未动但**已不可复跑**（撞白名单直接 `ValueError`，这是刻意守卫，不改成静默跳过）。接入依据存档在 `docs/vi_id_support.md`（vi 部分）与 `docs/ms_support.md`；`ms_my` 命名陷阱、F5-TTS 合成源禁用、mesolitica 无许可声明三条红线**永久有效**。
+- **目标语种收缩为 th / tl / id（用户 2026-10-19 决定；vi 部分已被 2026-11-17 决定覆盖，ms 部分仍生效）**：不再微调 VN（vi）与 MY（ms），优先 id / PH(tl) / th。`TARGET_LANGS`、eval 语种白名单（`SAMPLE_TEXTS`/`WER_LANGS`）、registry 的 7 个 vi/ms 源、UI 文案与配比全部同步收缩；混合配比改为 **th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5**。**代价要说清**：`omnivoice_prod_v2.jsonl` 从 182 条过滤到 118 条，所以旧报告的**总体聚合**（含 base 总体 CER 0.0774、model_card 的 910 条生成）不再可复现；但 `evaluate()` 逐 case 独立、`by_lang` 按语种聚合 ⇒ **th/tl/id 的分语种数字仍然有效、仍可跨轮对照**。归档态的 vi/ms case 文件（v1 `omnivoice_prod.jsonl`、`id_ms_prosody_probe.jsonl`、`production_vi_*`、`cfg_stability_feedback_20260924.jsonl`、`roughness_model_ab_*.json`）字节未动但**已不可复跑**（撞白名单直接 `ValueError`，这是刻意守卫，不改成静默跳过）。接入依据存档在 `docs/vi_id_support.md`（vi 部分）与 `docs/ms_support.md`；`ms_my` 命名陷阱、F5-TTS 合成源禁用、mesolitica 无许可声明三条红线**永久有效**。
 - **生产权重沿用既有记录，r8/r23口径冲突待实际服务取证**，本轮不切生产。不为机器空闲继续微调；先冻结回归与单变量方案。**r29完成459步/900条复评，不晋级；现用10源50,321文件的全量清洗和62份音乐疑似排除均已完成**。用户「直接剔除」覆盖先试听的旧限制，62份全部隔离（10份主清洗已排除，额外52份），不认证已确认配乐。最终当前候选5788条/12.0352h、val895条，全池38819训练行；后续只用`/root/autodl-tmp/music_excluded_20261029/run/candidate/`并继承`flagged.json`与历史排除/完整旧val保护。旧中间候选不用于训练。TH实际时长份额17.7%、TL可信ref0、可信控制标签0仍需处理；音乐扫描只覆盖原当前目标/ref的8312文件，不是全池覆盖。用户随后授权的r30已完成：仅用上述当前子集、同一基座冷启动、459步（约1.269epoch），22:30:17完成900条/5seed四路复评。**r30仍不通过、不晋级**：相对r29三语种CER均无明确收益，尾静音p90 ID/TH/TL为.34/.34/.36s，相对base+.18/.16/.18s仍越+.10s门；TH较r29仅改善20ms。GPU已释放，未追加训练；完整数字及下一步见TODO顶部。新run保留授权，不回写旧候选的training_approved=false。
 - **并行诊断的结论边界**：1375对ref声纹排序不认证身份，不改配对；7252行有界近重复文本0命中不认证语义/音频近重复。96条真实VAE对照显示训练对齐多留约56–60ms尾静音、VAE本身均值变化约0–1.25ms，仍未证明模型退化因果。Granary-v2四份目标清单只作标注复核候选，未新增音频或入库，依据在`docs/corpus_sourcing.md`。不凭这些诊断自动开新训练/加epoch/proj实验。
 - **2026-10-22 实验已完成并归档**：独立基线→控制前缀off/on各约1epoch→复评及强度诊断均未晋级，当时按用户要求暂停；后续授权以TODO顶部为准。目标合成ID/TH/PH(tl)，该轮中英目标回放按时长降为zh4%/en1%；评测参考按中文80%/英文20%，两者不是同一种配比。保留现有目标行及可信ref，两臂只差前缀；不伪造跨语言同人训练配对。旧配方与冻结产物不回写。
@@ -287,7 +287,6 @@ GPU 已 0 MiB）。三个处置，按可靠性排序：
 - `src/voxft/train/` — yaml_builder（生成官方训练配置）、launcher（子进程启动训练）、tb_wandb_bridge（兼容文件名，TensorBoard→SwanLab 桥接）
 - `src/voxft/lora/merge.py` — LoRA 合并导出完整模型
 - `src/voxft/hub/sync.py` — HuggingFace 上传
-- `src/voxft/qc/utmos.py` — UTMOS 音质打分（移植自 OmniVoice，注明来源）
 - `src/voxft/ui/` — Gradio 6 Tab 页面（数据集/素材导入/训练/试听/模型管理/日志）
 - `third_party/VoxCPM/` — **官方仓库 submodule，只读，禁止直接修改**；训练入口为其内 `scripts/train_voxcpm_finetune.py`
 - `configs/` — 生成的训练 YAML；`data/`、`checkpoints/` 为大文件产物（已 gitignore）
@@ -356,7 +355,7 @@ cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetu
 - LoRA：lr=1e-4、`enable_dit: true`（音质关键）、r=32（说话人）/**64（语言+风格，本项目默认）**；全量：lr=1e-5（LoRA 的 1/10）
 - **控制前缀进入训练文本**：VoxCPM2 的情绪/语气控制是 `(控制指令)正文`（官方 `cli.build_final_text`）。训练全裸文本有损害指令跟随能力的风险。目标 25–50% 带前缀，但只使用 `emotion_verified=true` 或 `control_verified=true` 的可信标签，不从能量/F0/空格数猜测表演。其余保持裸文本；不足比例不伪造标签
 - 控制前缀只写中英文（线上 prompt 就是中英文），不要写目标语言
-- 防过拟合忽略文本：`training_cfg_rate=0.1`（基座 `dit_config.cfm_config`；不是训练 YAML 顶层参数）、`weight_decay=0.01`；先 1 epoch，按验收最多 3 epoch。混合重复次数还需乘 epoch 计实际曝光
+- 防过拟合忽略文本：`training_cfg_rate=0.1`（基座 `dit_config.cfm_config`；不是训练 YAML 顶层参数）、`weight_decay=0.01`；默认 3 epoch（r50 配方，约 15h 语料；r17 69h×2 过拟合、r27 25h×3 无收益 ⇒ 语料明显更大时先降到 1），最多 3 epoch。混合重复次数还需乘 epoch 计实际曝光
 - 推理侧 LoRA 配置与训练完全一致（官方 JSON 的 `lora_config` 嵌套层）；`load_lora` 返回 `(loaded_keys, skipped_keys)`，loaded 非空、skipped/missing 为空，失败即停止
 - **训练的 ref 模式与推理的 reference-only 模式结构完全一致**（`packers.process_tts_data_with_ref` = `[103 ref 104][text][101 target 102]`）。带控制前缀时必须走 reference-only：combined 模式会拼成 `prompt_text + "(控制)正文"`，前缀跑到句中就失效（`infer._gen_kwargs` 已按此处理）
 - Common Voice 22 官方已从 HF 撤架：数据源已切换到社区镜像 `fsicoli/common_voice_22_0`（非 gated，脚本式数据集，流式下载带 `trust_remote_code`）
@@ -376,7 +375,7 @@ OmniVoice 是 GPU 侧合成服务；配音编排在另一个仓库 `dubbing_inte
 - **参考音频**：按请求传 base64 或用 `voice_id` 命中缓存（`api.py:3054-3073`）。实测捕获到的 ref 是 **24kHz 单声道 4.47s**，来自主调方音色库 `group_f_fleurs.wav`（菲律宾语），**跨语言复用**——归档里那条泰语台词用的是同一条菲律宾语 ref。这正是 `pair_references` 三级优先里「跨语言 ref」那一档要复现的形态。cfg/steps 会按 ref 时长自适应（`api.py:7780-7799`）：<2s→28/1.9、2-4s→24/2.0、**4-5s→20/2.1**、>5s→22/2.2；ref 落盘前做 WPE 去混响 + 对齐到 −18dB active + 裁边，**不重采样**
 - **文本形态**：一请求一个 cue、字幕长度（`"Hindi ko inaasahan na babalik ka pa."` 实测输出 2.395s），`MAX_TEXT_LEN=2000`，**不切分**，保留原始标点与大小写；行首 `(...)` 被保留给控制指令（`api.py:8118`）。→ **训练文本必须带标点与大小写**，这就是 `_TEXT_COLS` 把 `raw_transcription` 排在 `transcription` 之前的原因（FLEURS 的 `transcription` 是全小写去标点的归一变体，fil/vi/id/ms 两列 100% 不同，th 742/2602 不同；**两列的数字序列 100% 一致**，所以这个改动不碰数字，只补标点与大小写）
 - **语种只喂文本归一化，不进模型**：`language`/`target_lang` 只传给 normalizer，没有 language token。TN 分派（`voxcpm/utils/text_normalize.py:364-403`）：zh→zh、en→en、**fil→filipino**（会把数字 verbalize、把 `’di→hindi`、`n’yo→ninyo` 展开）、**vi/id/ms/th→generic 原样透传**。⇒ **数字对 th/vi/id/ms 是原样进模型的，对 fil 是已展开的**，评测 case 要按这个分别设计（`eval_cases/omnivoice_prod.jsonl` 里 `tl_digit` 是压力 case、`tl_digit_prod` 才是线上形态）
-- **线上已知 badcase**（`api.py:339-345` 的 severe 标签集）：`metallic_resonance`（金属音，有专门检测器 + 重试：cfg→`min(cfg−0.25,1.6)` 下限 1.2、steps→24-30）、`text_incomplete`、`source_script_residue`（跨语言配音漏源语言）、`gender_mismatch`、`duration_off_reference`。另有截断/跑飞（`_voxcpm_last_badcase`，`voxcpm2.py:738,1044` 注明「被标记的那条就是实际返回的音频」）与 AudioVAE V2 的 transient smearing / 「麦克风感」混响伪影——**steps 从 10 提到 20 就是为了压它**。⚠️ 这类音色伪影主要是 VAE/CFG/步数的产物，而 LoRA 只动 LM 与 DiT 的 q/k/v/o（`enable_proj: false`，`stop_proj`/`stop_head` 全冻结），**不要指望微调能修好金属音/塑料音，反而可能引入新的**；本项目侧目前也没有能自动测它们的指标（UTMOS 权重源已失效）
+- **线上已知 badcase**（`api.py:339-345` 的 severe 标签集）：`metallic_resonance`（金属音，有专门检测器 + 重试：cfg→`min(cfg−0.25,1.6)` 下限 1.2、steps→24-30）、`text_incomplete`、`source_script_residue`（跨语言配音漏源语言）、`gender_mismatch`、`duration_off_reference`。另有截断/跑飞（`_voxcpm_last_badcase`，`voxcpm2.py:738,1044` 注明「被标记的那条就是实际返回的音频」）与 AudioVAE V2 的 transient smearing / 「麦克风感」混响伪影——**steps 从 10 提到 20 就是为了压它**。⚠️ 这类音色伪影主要是 VAE/CFG/步数的产物，而 LoRA 只动 LM 与 DiT 的 q/k/v/o（`enable_proj: false`，`stop_proj`/`stop_head` 全冻结），**不要指望微调能修好金属音/塑料音，反而可能引入新的**；本项目侧目前也没有能自动测它们的指标（UTMOS 因权重源失效已于 2026-12-03 从代码删除）
 - **单一引擎**：Fish Speech 与 OmniVoice Cloud 合成链已移除（`README.md:3`），失败显式报错不切换（`docs/dubbing_vast_ai_api_zh.md:35`）。所以 VoxCPM2 既是默认也是唯一，微调质量直接等于线上质量
 - **输出带宽是 16k 容器装 48k，模型侧定案（2026-09-15 实测结案）**：本项目自己的 `voxft.eval` **裸输出**（84 条 base、无 OmniVoice 后处理）`spectral_rolloff_99` 中位 **7262Hz**、16-24kHz 能量占比 max 0.0035%（砖墙），与 OmniVoice 后处理过的输出同一堵墙——**不是后处理链压的，是 VAE 16k 编码器决定的，cfg/steps 全网格无效、LoRA 结构上碰不到**。要 >8kHz 带宽只能靠推理后处理 BWE（独立立项，不占微调轮次）。微调能碰的只有「带内明亮度」`band_ratio_2_8k`：base 中位 0.162，r2 配对 Δ 均值 **-0.0143、71% 对子变暗**。后续实测（2026-09-15）：r1（纯 FLEURS）0.1642 ≈ base、r2 0.1524、r3 0.1550——**变暗幅度与 gigaspeech2 份额相关**；但训练源本身的 band_ratio 分布 gigaspeech2 与 FLEURS 几乎相同（各源 p50 都在 0.013-0.046，差异不在 2-8k 占比），⇒ **变暗机制不是源的可测谱倾斜，「按明亮度筛样本」没有可操作的靶子**，不要为此发明过滤规则。量级小（-8.6%）且盲听无人抱怨明亮度，真在意就调 gigaspeech2 份额（r3 证明这会伤 vi）或后处理 EQ，不占数据侧轮次
 - **接入方式**：`api.py` 现在**不传任何 LoRA 参数**，所以两条路——① 零改动：把 merged 完整模型放在仓库根，`VOXCPM_MODEL_ID=FrankLiuDundun/voxcpm-finetune-lora` 即可；② LoRA：加一行 `lora_weights_path=<目录>`。`from_pretrained` 会**自动读同目录的 `lora_config.json`**（`core.py:48-58`）来对齐 r/alpha，所以 LoRA 目录必须**同时**含 `lora_weights.safetensors` 与 `lora_config.json`——只传 safetensors 会回落到 `LoRAConfig(enable_lm=True, enable_dit=True)` 的 **r=8 默认值**，形状不匹配、键被静默跳过。另：`core.py` 的 docstring 写「.pth 或 lora_weights.ckpt」是**过时的**，`voxcpm2.py:1310-1325` 实际优先读 safetensors
@@ -432,7 +431,7 @@ OmniVoice 是 GPU 侧合成服务；配音编排在另一个仓库 `dubbing_inte
 - **互通语种的互串语种过滤挡不住**（原 id/ms 条目的通用教训）：Whisper 检测与 YODAS 上游标签在高度互通的语种之间会互判，`drop_lang` 可能**完全无效** ⇒ 这类源必须抽样听，口音判定必须找该语种母语者。离线可先过词汇判据（当年 id/ms 是 `ialah`/`bermaksud` vs `adalah`/`berarti`），**但只验正字法，口音仍须母语者**。
 - **数据身份**：MFCC 聚类仅供审计，不能证明同人，**更不能调低阈值强凑 ref**；身份未知默认不配 ref。同一演员跨源用统一 speaker_namespace/ID；先隔离 train/val，再在集合内配 ref，混合与训练前再次检查泄漏。
 - **响度**：仅已验证说话人统一增益到 −24 dBFS；防削波时整个说话人共同回退，**禁止单条峰值归一**；未知身份不统一调响度；上游已抹掉的动态不能恢复。
-- **声学描述**：`f0_std_st` 含泰语声调与清浊音误差，不代表自然度；`energy_range_db` 是能量分位差不是 SNR。**拒绝 min_snr_db/min_f0_std 硬筛**，不把这些指标自动变成情绪指令（`--min-snr-db` CLI 已删，`Options` 字段与守卫保留）。**`librosa.yin` 的 `frame_length` 必须按 sr 推导**（`2*sr/60` 向上取 2 的幂），硬编码 1024 会让 48k 合成音频的 `f0_std_st` 失真约 9%。
+- **声学描述**：`f0_std_st` 含泰语声调与清浊音误差，不代表自然度；`energy_range_db` 是能量分位差不是 SNR。**拒绝 min_snr_db/min_f0_std 硬筛**，不把这些指标自动变成情绪指令（CLI、`Options` 字段与守卫均已删除）。**`librosa.yin` 的 `frame_length` 必须按 sr 推导**（`2*sr/60` 向上取 2 的幂），硬编码 1024 会让 48k 合成音频的 `f0_std_st` 失真约 9%。
 - **重加工**：每次写新音频子目录，不覆盖旧清单引用的音频；旧产物不自动清理。JSONL 格式与远程执行命令见 README。
 - **删除加工产物前先回收派生数据**：`needs_transcribe` 源的 whisper 转写文本只存在于 processed 产物里（raw 清单 text 保持空），`rm -rf processed/<src>` 前先把文本回填进 raw 清单（回填注意：加工产物的 text 可能已被 `apply_control_prefixes` 改成 `(控制)正文`，须按 `control` 字段剥掉前缀，否则触发裸台词校验）。2026-10-21 因此丢过 1.5h 的 3000 条转写。
 - **分片并发加工按 speaker∪session 并查集分量切**（`scripts/shard_by_identity.py`）：thai_ser 的 session 是 `studioNNN` 多人同棚，只按 speaker 切会让同一 session 跨片落进 train/val 两边，混合器身份检查直接拒绝。

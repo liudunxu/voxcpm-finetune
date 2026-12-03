@@ -146,7 +146,7 @@ def do_process(source_id, min_dur, max_dur, val_ratio,
         log(f"开始加工 {source_id}，按数据源自动配置: "
             f"ref_audio={opts.ref_audio_ratio}"
             f"（仅配已核验同说话人；源身份={'可信' if src.has_speaker else '未核验'}），"
-            f"UTMOS={opts.utmos_min or '关'}，Whisper={opts.whisper_lang or '关'}，"
+            f"Whisper={opts.whisper_lang or '关'}，"
             f"首尾裁切={'VAD 定边界' if opts.edge_vad else f'RMS 门限 {opts.edge_trim_ratio}'}，"
             f"不拼接短句；有可信标签的控制前缀目标={opts.control_ratio}")
         stats = pipeline.process_dataset(source_id, opts=opts, progress=log,
@@ -337,7 +337,7 @@ def do_append(source_id, pin, out_name, auto, min_dur, max_dur):
 # ---------------- Tab 2: 训练 ----------------
 
 def do_build_yaml(ftype, ds_name, r, alpha, lr, num_iters, batch_size,
-                  grad_accum, save_interval, run_name, epochs=1.0, gpus=1):
+                  grad_accum, save_interval, run_name, epochs=3.0, gpus=1):
     if not ds_name:
         yield "请先选择训练数据集", "", gr.update()
         return
@@ -807,7 +807,7 @@ def build_ui() -> gr.Blocks:
             m_btn.click(do_mix, [m_target, m_tw, m_zh, m_zw, m_name, m_recipe],
                         [m_out, ds_table, m_target, m_zh, ft_ds])
             with gr.Row():
-                ft_epochs = gr.Number(1.0, minimum=0.1, maximum=3, label="Epoch（首轮 1，最多 3）")
+                ft_epochs = gr.Number(3.0, minimum=0.1, maximum=3, label="Epoch（r50 配方 3；>25h 语料先 1）")
                 ft_iters = gr.Number(0, minimum=0, precision=0, label="手动步数（0=按 epoch 自动计算）")
                 ft_bs = gr.Number(2, minimum=1, precision=0, label="batch_size（音频序列长，勿调大）")
                 ft_ga = gr.Number(8, minimum=1, precision=0, label="梯度累积（等效batch=bs×累积×GPU数）")

@@ -1706,7 +1706,7 @@ r23 ID/TL 的 246/127 条控制行都是中性接种，不能据此声称非中�
 - BGM / 音效混入 —— 本项目**不做声源分离和降噪**（无 demucs 依赖，官方 zipenhancer 需 modelscope 且不在 lock 里）。有对白轨就喂对白轨，没有就在素材导入的试听环节把 BGM 重的条目判「丢弃」
 - 上游已经逐条峰值归一化抹掉的动态范围 —— 恢复不了
 
-**指标的正确用法：** CER/WER、疑似漏尾、F0 全部只是**诊断信号**。通过与否由至少两名母语评审盲听决定。`f0_std_st` 含泰语词汇声调误差，不能当自然度用；`energy_range_db` 是能量分位差，**不是 SNR**。禁止用 `min_snr_db` / `min_f0_std` 硬筛（代码里启用会直接报错）。
+**指标的正确用法：** CER/WER、疑似漏尾、F0 全部只是**诊断信号**。通过与否由至少两名母语评审盲听决定。`f0_std_st` 含泰语词汇声调误差，不能当自然度用；`energy_range_db` 是能量分位差，**不是 SNR**。禁止用 `min_snr_db` / `min_f0_std` 硬筛（参数已从代码删除）。
 
 ---
 
@@ -2181,7 +2181,7 @@ uv run python -m voxft.data.pipeline --source replay_en \
 
 其他默认：`ref_audio_ratio=0.5`、`ref_control_ratio=0.3`、`ref_min/max_dur=3/10s`、`val_ratio=0.02`、`val_max=200`、`target_dbfs=-24`、`control_zh_ratio=0.5`、`seed=42`。
 
-CLI 可调：`--utmos-min` `--whisper-lang` `--control-ratio` `--asr-min-logprob` `--asr-max-no-speech` `--ref-audio-ratio` `--ref-control-ratio` `--val-ratio`。
+CLI 可调：`--whisper-lang` `--control-ratio` `--asr-min-logprob` `--asr-max-no-speech` `--ref-audio-ratio` `--ref-control-ratio` `--val-ratio`。
 `--min-snr-db` 只兼容旧参数，**启用会报错**。
 
 ### 3.3 检查 stats.json
@@ -2201,7 +2201,6 @@ cat $VOXFT_DATA_ROOT/processed/drama_th_v2/stats.json | python -m json.tool
 | `drop_duration` | 不在 3–30s | 素材本身太碎，考虑调 ingest 的 `--min-dur` |
 | `drop_lang` | 检测语种不符 | TL 源确认放行的是 `("tl","en")` |
 | `drop_whisper` | 转写相似度 < `0.55` | 训练文本与音频对不上，该丢 |
-| `drop_utmos` | UTMOS 音质分低 | UTMOS 权重源已失效，默认不启用 |
 
 **覆盖统计**（`train` / `val` 各一份，来自 `dataset_summary`）—— 这几个数决定训练效果：
 
@@ -2526,7 +2525,7 @@ R3 没有真实同人跨语言素材时**不要声称完成该验证** —— �
 |---|---|---|
 | 只收干净录音 | 素材导入试听 | 本项目**不做声源分离/降噪**（无 demucs 依赖，官方 zipenhancer 需 modelscope 且不在 lock 里）。BGM、混响、口水音重的条目直接判「丢弃」，不要试图用训练修 |
 | 上游音质分级 | registry `row_filters` | `yodas_th` 已有 `dnsmos_overall ≥ 3.2` + `grade_avg ∈ {S+, S}`。这是现成的清晰度过滤，**不要放宽** |
-| UTMOS 音质过滤 | `--utmos-min 3.5` | 实现在 `qc/utmos.py`（移植自 OmniVoice，Apache-2.0）。**当前权重源已失效，默认不启用**（所有源 `qc` 都不是 `full`）。能拿到权重就给朗读源加一道；表演源慎用 —— UTMOS 偏好录音棚音色，会把有呼吸感的表演判低 |
+| UTMOS 音质过滤 | 已删除（2026-12-03） | 权重源失效、从未启用，代码已删；需要时从 git 历史 `src/voxft/qc/utmos.py` 恢复。表演源慎用 —— UTMOS 偏好录音棚音色，会把有呼吸感的表演判低 |
 | 训练文本与音频一致 | `drop_whisper` | 相似度门限 0.55。**文本错了就是教模型错误发音**，危害比音频糊一点更大 |
 | 含糊音过滤 | `drop_transcribe` | `needs_transcribe` 源：时长加权 `avg_logprob < -1.0` 或 `no_speech_prob > 0.6`（faster-whisper 解码器自己的默认）。清晰度不达标就 `--asr-min-logprob -0.9` 调严 |
 | 语种过滤 | `drop_lang` | 混入其他语种会教错音系。TL 放行 `(tl, en)` 是为保 Taglish，不是放松标准 |
@@ -2583,7 +2582,7 @@ thr = max(peak * floor,                    # floor=1e-3，约 -60dB 绝对下限
 | `max_grad_norm` | 1.0 | 情感语料动态大，不裁剪更容易出梯度尖峰。尖峰会让音质在某个 step 之后突然劣化 —— **看到 loss 尖刺就往前一个 checkpoint 回退** |
 | `batch_size` | 2 | 官方示例值。音频序列长、激活显存大，**不要调大**（OOM 会逼你降 `max_batch_tokens`，那才是真正的损失） |
 | `max_batch_tokens` | 8192 | 长度过滤。超长样本被官方 loader 丢弃/截断，**实际训练分布和你以为的不一样** —— 以日志里的实际样本数为准 |
-| 曝光次数 | 先 1 epoch | 混合 3× 重复 × 3 epoch = 最多 9 次曝光。过训练会过拟合到固定腔调，同时伴随高频细节丢失（听感就是「糊」） |
+| 曝光次数 | 默认 3 epoch（r50，约 15h）；大语料先 1 | 混合 3× 重复 × 3 epoch = 最多 9 次曝光。过训练会过拟合到固定腔调，同时伴随高频细节丢失（听感就是「糊」） |
 
 ### 战线 5 · 推理侧（不用重训就能拿到的清晰度）
 
@@ -2701,7 +2700,7 @@ cd third_party/VoxCPM && git pull origin main && cd ../..
 git add third_party/VoxCPM && git commit -m "bump VoxCPM submodule"
 ```
 
-**旧数据迁移**：所有旧 processed/mixed 清单重加工为新名称（`_v2`），不要混用旧伪说话人 refs、拼接音频或拼音污染正文。旧 THAI-SER manifest 缺 `turn_type` 会明确报错，需在远程重下。原能量差字段改名 `energy_range_db`，启用旧 `min_snr_db`/`min_f0_std` 硬筛会报错。
+**旧数据迁移**：所有旧 processed/mixed 清单重加工为新名称（`_v2`），不要混用旧伪说话人 refs、拼接音频或拼音污染正文。旧 THAI-SER manifest 缺 `turn_type` 会明确报错，需在远程重下。原能量差字段改名 `energy_range_db`，旧 `min_snr_db`/`min_f0_std` 硬筛参数已删除。
 
 ---
 

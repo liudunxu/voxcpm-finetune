@@ -6,22 +6,7 @@ from pathlib import Path
 
 from safetensors.torch import load_file, save_file
 
-from ..paths import CHECKPOINT_DIR, env
-
-
-def find_checkpoints(run_name: str | None = None) -> list[Path]:
-    """列出 checkpoint 目录（step_* 与 latest）。"""
-    roots = [CHECKPOINT_DIR / run_name] if run_name else [
-        d for d in CHECKPOINT_DIR.iterdir() if d.is_dir()
-    ] if CHECKPOINT_DIR.exists() else []
-    out = []
-    for root in roots:
-        if not root.exists():
-            continue
-        out.extend(sorted(root.glob("step_*")))
-        if (root / "latest").exists():
-            out.append(root / "latest")
-    return out
+from ..paths import env
 
 
 def is_lora_dir(path: Path) -> bool:

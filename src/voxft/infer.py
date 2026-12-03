@@ -72,14 +72,6 @@ def get_model(base_path: str | None = None, lora_dir: str | None = None):
     return _MODEL
 
 
-def switch_lora(lora_dir: str | None) -> str:
-    """按 checkpoint 配置切换；加载失败直接中止，禁止伪装成 LoRA 输出。"""
-    if _MODEL is None:
-        raise RuntimeError("模型尚未加载")
-    get_model(_MODEL_KEY[0] if _MODEL_KEY else None, lora_dir)
-    return f"已加载 {lora_dir}" if lora_dir else "纯基座"
-
-
 def clean_control(control: str | None) -> str:
     """清掉控制指令里的括号，否则会破坏 "(控制指令)正文" 这个前缀格式。"""
     return re.sub(r"[()（）]", "", (control or "")).strip()

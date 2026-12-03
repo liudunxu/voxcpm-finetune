@@ -254,7 +254,7 @@ uv run pytest
 - 旧 THAI-SER manifest 缺 `turn_type` 会明确报错，需在远程重下；过滤条件缺列/无效值不再静默放行。
 - Whisper 调用不再传不支持的 `batched`，ndarray 始终先转 16k。每 300 条及退出时原子保存完整原清单；推理异常中止，保留已完成转写与被排除的原始记录。`--max-items` 试跑不回写原清单。
 - 每次加工写新的音频子目录，避免失败/重跑覆盖旧清单引用的音频；旧音频不自动删除，确认无训练/混合清单引用后再人工清理。
-- 原能量差字段改名 `energy_range_db`；启用旧 `min_snr_db`/`min_f0_std` 硬筛会报错。
+- 原能量差字段改名 `energy_range_db`；旧 `min_snr_db`/`min_f0_std` 硬筛参数已删除。
 
 ## 模型管理
 

@@ -6,7 +6,7 @@ import soundfile as sf
 
 from voxft.data.pipeline import (
     Options, apply_control_prefixes, apply_speaker_gain,
-    audio_metrics, cluster_pseudo_speakers, mix_manifests, peak_normalize,
+    audio_metrics, cluster_pseudo_speakers, mix_manifests,
     process_dataset, rms_dbfs, trim_silence,
 )
 from voxft.data.registry import get_source, row_passes
@@ -29,8 +29,6 @@ def test_trim_and_normalize():
     trimmed = trim_silence(wav, sr)
     tail = len(trimmed) / sr - 1.0
     assert 0 <= tail <= 0.35, f"尾静音未裁到 <0.5s: {tail}"
-    normed = peak_normalize(trimmed)
-    assert abs(float(np.abs(normed).max()) - 0.95) < 1e-6
 
 
 def test_leading_room_tone_trimmed_for_read_speech_kept_for_performance():

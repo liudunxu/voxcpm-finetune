@@ -30,7 +30,7 @@ class Source:
     license: str = ""
     note: str = ""
     has_speaker: bool = False   # 有可靠的说话人身份；视频 ID 不算
-    qc: str = "none"            # none / whisper / full(+UTMOS)；UTMOS 权重源已失效，默认仅 whisper
+    qc: str = "none"            # none / whisper
     needs_transcribe: bool = False  # 有条目缺文本 → 加工时自动 Whisper 转写 + 语种过滤
 
     # ---- 列映射（留空则按通用规则探测）----

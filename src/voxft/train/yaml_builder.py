@@ -28,7 +28,7 @@ DEFAULTS = {
     "stop_loss_weight": 1.0,
 }
 
-# 历史工作台配方；官方v2示例是r/alpha=32、dropout=0。
+# 与当前最佳 r50 一致（r/alpha=64、dropout=.05、lr1e-4、3 epoch、warmup 10%）；官方v2示例是r/alpha=32、dropout=0。
 # rank、dropout的质量收益须分别验证，不能从语言数量或数据规模直接推定。
 LORA_PRESET = {"learning_rate": 1e-4, "r": 64, "alpha": 64, "dropout": 0.05}
 FULL_PRESET = {"learning_rate": 1e-5}  # 约为 LoRA 的 1/10，防灾难性遗忘
@@ -147,12 +147,13 @@ def default_run_name(finetune_type: str, train_manifest: str = "") -> str:
 
 if __name__ == "__main__":
     import argparse
-    ap = argparse.ArgumentParser(description="按 1–3 epoch 生成 LoRA 配置；在 GPU 机器执行训练")
+    ap = argparse.ArgumentParser(description="按 1–3 epoch（默认 3，r50 配方）生成 LoRA 配置；在 GPU 机器执行训练")
     ap.add_argument("--train", required=True)
     ap.add_argument("--val", default="")
     ap.add_argument("--base", default=None)
     ap.add_argument("--run", default=None)
-    ap.add_argument("--epochs", type=float, default=1.0)
+    # r50（约15h）3 epoch 是现有最佳；r17（69h×2）过拟合、r27（25h×3）无收益，大语料先降 epoch
+    ap.add_argument("--epochs", type=float, default=3.0)
     ap.add_argument("--gpus", type=int, default=1)
     args = ap.parse_args()
     from .launcher import resolve_base_path

@@ -39,7 +39,6 @@ class Options:
     val_ratio: float = 0.02
     val_max: int = 200               # 每语种按组切分的软目标，不拆说话人来满足上限
     val_min: int = 16                # 每语种保底验证条数；小语种否则评测无统计意义
-    utmos_min: float | None = None       # 如 3.5；None = 不做 UTMOS 过滤
     whisper_lang: str | None = None      # "th"/"tl"/"id"/"zh"；None = 不做转写校验
     accept_langs: tuple[str, ...] = ()   # 允许的检测语种（留空=只认 whisper_lang）
     whisper_min_sim: float = 0.55
@@ -52,8 +51,6 @@ class Options:
     pseudo_speaker: bool = False     # 可选的审计分组，不会赋予 ref 身份可信度
     pseudo_speaker_threshold: float = 0.86
     metrics: bool = True             # 声学描述，仅用于诊断，不作为表现力通过条件
-    min_snr_db: float | None = None  # 仅兼容旧参数；启用会报错，能量分位差不是 SNR
-    min_f0_std: float | None = None  # 仅兼容旧参数；不能按音高起伏硬筛
     target_dbfs: float = -24.0       # 按说话人整体增益对齐，保留条内与条间动态
     edge_trim_ratio: float = _EDGE_TRIM_RATIO  # 首尾裁切门限/有声电平；表演语料调低保留换气
     edge_vad: bool = False       # 用 Silero VAD 定首尾边界（朗读语料）；表演语料走 RMS 留换气
@@ -179,11 +176,6 @@ def _cap_tail_silence(wav: np.ndarray, sr: int, max_tail: float) -> np.ndarray:
         return wav
     cap = voiced[-1] * hop + frame + int(max_tail * sr)
     return wav[:cap] if cap < len(wav) else wav
-
-
-def peak_normalize(wav: np.ndarray, peak: float = 0.95) -> np.ndarray:
-    m = float(np.abs(wav).max())
-    return wav * (peak / m) if m > 1e-8 else wav
 
 
 def rms_dbfs(wav: np.ndarray) -> float:
@@ -672,8 +664,7 @@ def options_for(source_id: str, **overrides) -> Options:
     src = get_source(source_id)
     opts = Options(
         ref_audio_ratio=0.5,
-        utmos_min=3.5 if src.qc == "full" else None,
-        whisper_lang=src.lang if src.qc in ("whisper", "full") else None,
+        whisper_lang=src.lang if src.qc == "whisper" else None,
         pseudo_speaker=src.pseudo_speaker,
         accept_langs=src.languages(),
         control_ratio=0.5 if src.expressive else 0.25,
@@ -872,8 +863,6 @@ def process_dataset(source_id: str, out_name: str | None = None,
         raise ValueError("控制比例/验证集比例或 val_max 无效")
     if opts.max_tail_silence_sec < 0:
         raise ValueError("max_tail_silence_sec 不能为负")
-    if opts.min_snr_db is not None or opts.min_f0_std is not None:
-        raise ValueError("不再按能量分位差或 F0 起伏硬筛；请使用真实音质检查与母语试听")
     rng = random.Random(opts.seed)
     src = DATA_RAW / source_id
     manifest = Path(manifest_path).resolve() if manifest_path else src / "manifest.jsonl"
@@ -975,23 +964,12 @@ def process_dataset(source_id: str, out_name: str | None = None,
         whisper = _whisper_model(opts.whisper_lang, "medium", progress)
         if progress:
             progress("Whisper 质检模型就绪")
-    score_wav = None
-    if opts.utmos_min is not None:
-        from ..qc.utmos import get_scorer, last_error
-        if progress:
-            progress("加载 UTMOS 评分器（首次需下载权重 ~1.2GB，可能需几分钟）...")
-        if get_scorer() is None:
-            if progress:
-                progress(f"警告: UTMOS 评分器不可用（{last_error()}），"
-                         "跳过 UTMOS 质检，仅用其余质检项继续")
-        else:
-            from ..qc.utmos import score_wav
 
     kept: list[dict] = []
     duration_reviews: list[dict] = []
     embs: list[np.ndarray] = []
     stats = {"total": len(rows), "drop_transcribe": n_bad, "drop_decode": 0,
-             "drop_duration": 0, "drop_lang": 0, "drop_whisper": 0, "drop_utmos": 0,
+             "drop_duration": 0, "drop_lang": 0, "drop_whisper": 0,
              "review_text_duration": 0,
              "tail_capped": 0, "max_tail_silence_sec": opts.max_tail_silence_sec,
              "edge_vad": opts.edge_vad, "edge_trim_ratio": opts.edge_trim_ratio}
@@ -1024,11 +1002,6 @@ def process_dataset(source_id: str, out_name: str | None = None,
                 continue
             if sim < opts.whisper_min_sim:
                 stats["drop_whisper"] += 1
-                continue
-        if score_wav is not None:
-            mos = score_wav(clip.wav, TARGET_SR)
-            if mos is None or mos < opts.utmos_min:
-                stats["drop_utmos"] += 1
                 continue
         met = audio_metrics(clip.wav, TARGET_SR, clip.text) if opts.metrics else {}
         dst = audio_dir / f"{i:07d}.wav"
@@ -1318,7 +1291,6 @@ if __name__ == "__main__":
                          "的硬守卫（官方建议区间），只能在区间内收窄，不能用来放进更短的样本")
     ap.add_argument("--max-dur", type=float, default=None,
                     help="时长上限秒，默认 30.0；调小可得到长度更集中的子集（如 8.0 偏短句）")
-    ap.add_argument("--utmos-min", type=float, default=None)
     ap.add_argument("--whisper-lang", default=None)
     ap.add_argument("--control-ratio", type=float, default=None)
     ap.add_argument("--asr-min-logprob", type=float, default=None,
@@ -1344,7 +1316,6 @@ if __name__ == "__main__":
                          ensure_ascii=False, indent=2))
         raise SystemExit(0)
     o = options_for(args.source, min_dur=args.min_dur, max_dur=args.max_dur,
-                    utmos_min=args.utmos_min,
                     whisper_lang=args.whisper_lang,
                     control_ratio=args.control_ratio,
                     asr_min_logprob=args.asr_min_logprob,

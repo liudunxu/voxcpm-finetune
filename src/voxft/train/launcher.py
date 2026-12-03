@@ -304,12 +304,6 @@ def tail_log(log_path: str | Path, lines: int = 30) -> str:
                    .splitlines(keepends=True)[-lines:])
 
 
-def list_runs() -> list[str]:
-    if not CHECKPOINT_DIR.exists():
-        return []
-    return sorted(d.name for d in CHECKPOINT_DIR.iterdir() if d.is_dir())
-
-
 def cleanup_lora_runs(keep: int = 5) -> list[str]:
     """只保留最近 keep 次 LoRA 运行，删除更早的；返回被删目录。
 
