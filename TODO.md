@@ -23,6 +23,10 @@ AGENTS.md 2026-11-19 平替调研），剩余收益只在三处，按成本排�
    但其按首行推断 schema；在 GPU 机用 r50 `train.jsonl`/`val.jsonl` 各跑一次旧/新 `load_audio_text_datasets`，
    行数、列、`duration`/`ref_audio` 一致才 bump，并在 `yaml_builder.DEFAULTS` 加 `preprocessing_num_workers: 8`。基座权重已是最新，无需更新。
 
+5. **[ ] r56 三个单变量臂已备好、未训练（2026-12-03）**：`scripts/r56_single_var_run.py build|train rank32|maxdur12|mlp`，
+   各只改一处（r/alpha 64→32；剔 >12s 训练行；LoRA 加 gate/up/down_proj），其余 = r50。开机后按 r54/r55 流程：
+   build → train → 短句筛 vs r50 → 新的未用开发集。maxdur12 会少总时长（plan.json 记各语种损失小时），结论须注明混杂。
+
 明确不做：超参重扫、加量、同配方 soup、Granary 加比重、换引擎（无四条件全满足的开源平替）。
 
 ## ⏸ 2026-11-23 19:25 关机现场（下次开机先读这里）
