@@ -1,6 +1,7 @@
 """Audit frozen mixes and guard incremental additions without changing old artifacts."""
 import argparse
 from collections import Counter
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -9,7 +10,28 @@ from voxft.data.pipeline import _read_manifest, dataset_summary, text_duration_r
 from voxft.eval import _norm
 from voxft.paths import ROOT
 
-from ref_ab import memberships, sha256, without_ref
+
+
+def sha256(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def without_ref(row):
+    return {key: value for key, value in row.items() if not key.startswith("ref_")}
+
+
+def memberships(rows):
+    result = set()
+    for row in rows:
+        for key in ("audio", "ref_audio", "origin_audio", "ref_origin_audio"):
+            if row.get(key):
+                result.add(("audio", str(Path(row[key]).resolve())))
+        if row.get("speaker_verified") is True:
+            result.add(("speaker", row["speaker"]))
+        if row.get("session"):
+            result.add(("session", row.get("source_id", ""), row["session"]))
+    return result
 
 REQUIRED_EVAL_FILES = (
     "omnivoice_prod_v2.jsonl", "fleurs_test_holdout_20260917.jsonl",

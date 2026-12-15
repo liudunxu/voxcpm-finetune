@@ -10,7 +10,7 @@ Difference from r53: rows already in r50 train ARE allowed (segments derived fro
 FLEURS has human transcripts (accurate-transcript rule, r53 lesson). Music bypass still required before training.
 
   python scripts/r54_th_segment_input.py --out /root/autodl-tmp/seg_th_20261123/input.jsonl
-then: fleurs_segment_20261103.py align|qc|finalize --sources fleurs_th --src <input> --out <dir>
+then: python -m voxft.data.segment align|qc|finalize --sources fleurs_th --src <input> --out <dir>
 """
 import argparse
 import json

@@ -3,15 +3,14 @@
 Why (2026-11-23): in the frozen short set, 'ไม่!' is ~10/15 severe for every model incl. base because Whisper
 writes colloquial spellings (ม่าย/มัย); real model differences sit on 3-4 of the 15 TH sentences. Royin
 romanization (pythainlp, tone-less) maps such spelling variants together while real misreads stay distinct
-(อย่านะ yana vs อย่างนั้น yangnan). This is a secondary metric: the frozen prod_review rule is not replaced.
+(อย่านะ yana vs อย่างนั้น yangnan). This is a secondary metric: the frozen voxft.review rule is not replaced.
 
-For TH items only: cer/over_read/suspected_truncation are recomputed on romanized text, then prod_review's
+For TH items only: cer/over_read/suspected_truncation are recomputed on romanized text, then voxft.review's
 severe_flags/compare are applied unchanged. Also reports a sentence-level sign test (sentence = unit).
 
   python scripts/th_phonetic_rescore.py <reports_dir> base r50 r54 r55 --ref r50
 """
 import argparse
-import importlib.util
 import json
 import math
 import sys
@@ -58,9 +57,7 @@ def main():
     ap.add_argument('labels', nargs='+')
     ap.add_argument('--ref', default='r50')
     a = ap.parse_args()
-    spec = importlib.util.spec_from_file_location('pr', HERE / 'prod_review_20261103.py')
-    pr = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pr)
+    from voxft import review as pr
     raw = {l: pr.load_items(a.reports_dir / f'short_{l}.json') for l in a.labels}
     phon = {l: {k: rescore_item(it) for k, it in items.items()} for l, items in raw.items()}
     out = {}

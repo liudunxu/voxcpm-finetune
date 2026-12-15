@@ -258,7 +258,7 @@ def start_local(config_path: str | Path, gpus: int = 1, progress=None) -> Path:
         start_new_session=True,
         env={**os.environ, "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"},
     )
-    from .tb_wandb_bridge import start_bridge
+    from .swanlab_bridge import start_bridge
     start_bridge(cfg.get("tensorboard", ""), Path(config_path).stem, progress=progress)
     return log_path
 

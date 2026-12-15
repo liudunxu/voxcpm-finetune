@@ -74,57 +74,6 @@ def test_audit_preserves_inputs_and_requires_exclusion_files(module, tmp_path):
     assert all(path.read_bytes() == contents for path, contents in before.items())
 
 
-@pytest.mark.parametrize("script", ["build_r22_idboost", "build_r23_thtlboost"])
-def test_builders_refuse_frozen_output_before_reading_inputs(module, monkeypatch, tmp_path, script):
-    builder = importlib.import_module(script)
-    monkeypatch.setattr(builder, "DST", tmp_path)
-    sentinel = tmp_path / "train.jsonl"
-    sentinel.write_bytes(b"frozen")
-    with pytest.raises(FileExistsError, match="Frozen"):
-        builder.main()
-    assert sentinel.read_bytes() == b"frozen"
-
-
-@pytest.mark.parametrize("script", ["build_r22_idboost", "build_r23_thtlboost"])
-def test_builders_keep_provenance_and_actual_ref_summary(module, monkeypatch, tmp_path, script):
-    builder = importlib.import_module(script)
-    parent = tmp_path / "parent"
-    source = tmp_path / "cv22_th"
-    parent.mkdir()
-    source.mkdir()
-    for directory, split, rows in (
-        (parent, "train", [row("old", speaker_verified=None, speaker=None, ref_speaker=None,
-                               ref_audio=None, ref_origin_audio=None, ref_duration=None)]),
-        (parent, "val", [row("validation")]),
-        (source, "train", [
-            row("bad", text="excluded"), row("long", duration=25),
-            row("good", speaker_verified=True, speaker="actor", ref_speaker="actor",
-                ref_audio="/ref.wav", ref_origin_audio="/raw/ref.wav", ref_duration=4),
-        ]),
-    ):
-        (directory / f"{split}.jsonl").write_text(
-            "".join(json.dumps(value) + "\n" for value in rows), encoding="utf-8")
-    if script == "build_r22_idboost":
-        monkeypatch.setattr(builder, "R21", parent)
-        monkeypatch.setattr(builder, "GIG", source)
-        monkeypatch.setattr(builder, "ADD", 1)
-    else:
-        monkeypatch.setattr(builder, "R22", parent)
-        monkeypatch.setattr(builder, "PROC", tmp_path)
-        monkeypatch.setattr(builder, "PLAN", [("cv22_th", 1)])
-    destination = tmp_path / "new"
-    monkeypatch.setattr(builder, "DST", destination)
-    monkeypatch.setattr(builder, "load_exclusions", lambda: ({"excluded"}, {}))
-    builder.main()
-    mixed = builder.load(destination / "train.jsonl")
-    assert len(mixed) == 2 and mixed[-1]["source_id"] == "cv22_th"
-    assert mixed[-1]["ref_audio"] == "/ref.wav"
-    assert (destination / "val.jsonl").read_bytes() == (parent / "val.jsonl").read_bytes()
-    summary = json.loads((destination / "mix.json").read_text(encoding="utf-8"))
-    assert summary["train"]["with_ref_audio"] == 1
-    assert summary["metadata_audit"]["violation_counts"] == {}
-
-
 def test_new_identity_metadata_cannot_disappear(module):
     with pytest.raises(ValueError, match="discard"):
         module.align_addition(row(speaker_verified=True, speaker="actor"), set(row()))

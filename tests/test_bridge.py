@@ -14,14 +14,14 @@ def stub_swanlab(monkeypatch):
 
     run = Run()
     stub = type("swanlab_stub", (), {"log": run.log, "Audio": lambda *a, **k: a[0]})
-    from voxft.train import tb_wandb_bridge
-    monkeypatch.setattr(tb_wandb_bridge, "_ensure_swanlab", lambda name: stub)
+    from voxft.train import swanlab_bridge
+    monkeypatch.setattr(swanlab_bridge, "_ensure_swanlab", lambda name: stub)
     return run
 
 
 def test_bridge_incremental(tmp_path, stub_swanlab):
     from tensorboardX import SummaryWriter
-    from voxft.train.tb_wandb_bridge import sync_once
+    from voxft.train.swanlab_bridge import sync_once
 
     w = SummaryWriter(str(tmp_path))
     for i in range(5):
@@ -41,7 +41,7 @@ def test_bridge_incremental(tmp_path, stub_swanlab):
 
 def test_swanlab_bridge_incremental_state(tmp_path, stub_swanlab):
     from tensorboardX import SummaryWriter
-    from voxft.train.tb_wandb_bridge import sync_once
+    from voxft.train.swanlab_bridge import sync_once
 
     w = SummaryWriter(str(tmp_path))
     w.add_scalar("loss/diff", 1.0, 0)
@@ -56,7 +56,7 @@ def test_swanlab_bridge_incremental_state(tmp_path, stub_swanlab):
 def test_swanlab_audio_uses_wav_tensor_and_deduplicates(tmp_path, stub_swanlab):
     import numpy as np
     from tensorboardX import SummaryWriter
-    from voxft.train.tb_wandb_bridge import sync_once
+    from voxft.train.swanlab_bridge import sync_once
 
     w = SummaryWriter(str(tmp_path))
     w.add_scalar('loss/diff', 1.0, 0)
@@ -72,32 +72,32 @@ def test_swanlab_audio_uses_wav_tensor_and_deduplicates(tmp_path, stub_swanlab):
 
 def test_start_bridge_reports_via_progress_not_print(monkeypatch, capsys):
     """库函数不许 print：UI 的 stdout 可能是断开的 pty，Errno 5 会把已成功的启动报成失败。"""
-    from voxft.train import tb_wandb_bridge
+    from voxft.train import swanlab_bridge
 
     monkeypatch.setenv("SWANLAB_API_KEY", "")
     seen = []
-    assert tb_wandb_bridge.start_bridge("/nonexistent", "run", progress=seen.append) is None
+    assert swanlab_bridge.start_bridge("/nonexistent", "run", progress=seen.append) is None
     assert seen and "SWANLAB_API_KEY" in seen[0]
     assert capsys.readouterr().out == ""
 
 
 def test_failed_scalar_is_reported_and_retried(tmp_path, stub_swanlab, monkeypatch):
     from tensorboardX import SummaryWriter
-    from voxft.train import tb_wandb_bridge
+    from voxft.train import swanlab_bridge
 
     writer = SummaryWriter(str(tmp_path))
     writer.add_scalar('loss/diff', 1.0, 0)
     writer.close()
     backend = type('Backend', (), {})()
     backend.log = lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('upload failed'))
-    monkeypatch.setattr(tb_wandb_bridge, '_ensure_swanlab', lambda _: backend)
+    monkeypatch.setattr(swanlab_bridge, '_ensure_swanlab', lambda _: backend)
     state = {}
     with pytest.raises(RuntimeError, match='synchronization failed'):
-        tb_wandb_bridge.sync_once(tmp_path, 'test_run', state)
+        swanlab_bridge.sync_once(tmp_path, 'test_run', state)
     assert state['_backend_errors'] == {'swanlab': 'upload failed'}
     assert 'loss/diff' not in state
     backend.log = stub_swanlab.log
-    assert tb_wandb_bridge.sync_once(tmp_path, 'test_run', state) == 1
+    assert swanlab_bridge.sync_once(tmp_path, 'test_run', state) == 1
     assert state['_backend_errors'] == {}
     assert stub_swanlab.logged == [({'loss/diff': 1.0}, 0)]
 
@@ -105,7 +105,7 @@ def test_failed_scalar_is_reported_and_retried(tmp_path, stub_swanlab, monkeypat
 def test_failed_audio_is_retried_without_duplicating_scalar(tmp_path, stub_swanlab, monkeypatch):
     import numpy as np
     from tensorboardX import SummaryWriter
-    from voxft.train import tb_wandb_bridge
+    from voxft.train import swanlab_bridge
 
     writer = SummaryWriter(str(tmp_path))
     writer.add_scalar('loss/diff', 1.0, 0)
@@ -118,14 +118,14 @@ def test_failed_audio_is_retried_without_duplicating_scalar(tmp_path, stub_swanl
             raise RuntimeError('audio upload failed')
         return stub_swanlab.log(data, step=step)
     backend.log = fail_audio
-    monkeypatch.setattr(tb_wandb_bridge, '_ensure_swanlab', lambda _: backend)
+    monkeypatch.setattr(swanlab_bridge, '_ensure_swanlab', lambda _: backend)
     state = {}
     with pytest.raises(RuntimeError, match='synchronization failed'):
-        tb_wandb_bridge.sync_once(tmp_path, 'test_run', state)
+        swanlab_bridge.sync_once(tmp_path, 'test_run', state)
     assert state['loss/diff'] == 0
     assert 'audio:valid/sample:0' not in state
     backend.log = stub_swanlab.log
-    assert tb_wandb_bridge.sync_once(tmp_path, 'test_run', state) == 0
+    assert swanlab_bridge.sync_once(tmp_path, 'test_run', state) == 0
     assert state['_backend_errors'] == {}
     assert len(stub_swanlab.logged) == 2
 
@@ -133,7 +133,7 @@ def test_failed_audio_is_retried_without_duplicating_scalar(tmp_path, stub_swanl
 def test_training_adds_weighted_loss_and_gradient_clipping(tmp_path, stub_swanlab):
     import yaml
     from tensorboardX import SummaryWriter
-    from voxft.train.tb_wandb_bridge import sync_once
+    from voxft.train.swanlab_bridge import sync_once
 
     work = tmp_path / 'run'
     logs = work / 'checkpoint' / 'logs'
@@ -158,7 +158,7 @@ def test_data_coverage_uses_actual_manifest_and_mix(tmp_path, stub_swanlab):
     import json
     import yaml
     from tensorboardX import SummaryWriter
-    from voxft.train.tb_wandb_bridge import sync_once
+    from voxft.train.swanlab_bridge import sync_once
 
     work = tmp_path / 'run'
     logs = work / 'checkpoint' / 'logs'
@@ -197,7 +197,7 @@ def test_gate_metrics_keep_pairs_languages_and_seeds(tmp_path, stub_swanlab):
     import json
     import numpy as np
     from tensorboardX import SummaryWriter
-    from voxft.train.tb_wandb_bridge import sync_once
+    from voxft.train.swanlab_bridge import sync_once
 
     def row(case_id, seed, cer, *, over=False, truncation=False, audio=4., speech=.9,
             tail=.1, similarity=.9, hyp='hello', len_ratio=1.):
@@ -248,7 +248,7 @@ def test_gate_metrics_keep_pairs_languages_and_seeds(tmp_path, stub_swanlab):
 
 def test_swanlab_defines_metric_sections(monkeypatch):
     import sys
-    from voxft.train import tb_wandb_bridge
+    from voxft.train import swanlab_bridge
 
     calls = []
     def no_run():
@@ -260,5 +260,5 @@ def test_swanlab_defines_metric_sections(monkeypatch):
     })
     monkeypatch.setitem(sys.modules, 'swanlab', stub)
     monkeypatch.setenv('SWANLAB_API_KEY', 'test-key')
-    assert tb_wandb_bridge._ensure_swanlab('test_run') is stub
-    assert calls == list(tb_wandb_bridge._METRIC_SECTIONS.items())
+    assert swanlab_bridge._ensure_swanlab('test_run') is stub
+    assert calls == list(swanlab_bridge._METRIC_SECTIONS.items())

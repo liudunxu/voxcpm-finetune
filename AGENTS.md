@@ -6,7 +6,7 @@ VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语�
 ## 当前生效边界（2026-10-19 核验）
 
 > 本节只留**现在仍然生效**的决定，按主题归并，不再按日期追加。要去哪里找细节：
-> **当前该做什么**看 `TODO.md`；**被本节收敛掉的逐轮流水原文**（commit SHA、回归条数、逐 cue 复盘、当时的判断依据）看 `docs/execution_log.md`；训练记录 `docs/runs.md`；成片复盘 `docs/video_reviews.md`；验收口径 `docs/qc_gates.md`；踩坑依据 `docs/pitfalls.md`；推理链 `docs/inference_chain_audit.md`；语料 `docs/corpus_sourcing.md`；各轮实验 `docs/experiments_20260917_18.md`。
+> **当前该做什么**看 `TODO.md`（已完成的历史流水在 `docs/todo_history.md`）；**被本节收敛掉的逐轮流水原文**看 `docs/execution_log.md`；训练记录 `docs/runs.md`；验收口径 `docs/qc_gates.md`；踩坑依据 `docs/pitfalls.md`；语料 `docs/corpus_sourcing.md`；各轮实验 `docs/experiments_20260917_18.md`。历史文档里提到的已删脚本/模块从 git 历史取。
 > 旧文档里过时的门槛与「下一步」不覆盖本节。
 
 ### 生产与训练状态
@@ -60,32 +60,23 @@ VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语�
   用户要求加速并果断早停：先小样本闸门，失败即停止该方向并保留证据，不为凑满预算继续。
   目标是联合LoRA稳定改善，最终验收另留干净、未用于调参的回归；母语未评如实标注，不擅自切生产。
 - **目标语种收缩为 th / tl / id（用户 2026-10-19 决定；vi 部分已被 2026-11-17 决定覆盖，ms 部分仍生效）**：不再微调 VN（vi）与 MY（ms），优先 id / PH(tl) / th。`TARGET_LANGS`、eval 语种白名单（`SAMPLE_TEXTS`/`WER_LANGS`）、registry 的 7 个 vi/ms 源、UI 文案与配比全部同步收缩；混合配比改为 **th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5**。**代价要说清**：`omnivoice_prod_v2.jsonl` 从 182 条过滤到 118 条，所以旧报告的**总体聚合**（含 base 总体 CER 0.0774、model_card 的 910 条生成）不再可复现；但 `evaluate()` 逐 case 独立、`by_lang` 按语种聚合 ⇒ **th/tl/id 的分语种数字仍然有效、仍可跨轮对照**。归档态的 vi/ms case 文件（v1 `omnivoice_prod.jsonl`、`id_ms_prosody_probe.jsonl`、`production_vi_*`、`cfg_stability_feedback_20260924.jsonl`、`roughness_model_ab_*.json`）字节未动但**已不可复跑**（撞白名单直接 `ValueError`，这是刻意守卫，不改成静默跳过）。接入依据存档在 `docs/vi_id_support.md`（vi 部分）与 `docs/ms_support.md`；`ms_my` 命名陷阱、F5-TTS 合成源禁用、mesolitica 无许可声明三条红线**永久有效**。
-- **连续严重坏例不得永久用“无需微调”结案。** 情绪/调用链修复不能解释或稳定消除时，冻结实际输入、核验基座与r8文件，先做≥3相邻seed的模型单变量诊断，再决定回退或定向微调；`model_id`请求或接口自报名称不等于换模型/权重验证。离线原始客户端ref对照不等于GPU预处理后生产重放，少量单语种坏例不代表整轮分语种验收。
 - r8 与 r10/r11 共 5 份 LoRA + 配置 + 步数状态已备份本机 `checkpoints/gpu_pause_20260918/`（15 文件 SHA 全部通过，记录在同目录 `verification.json`）。**未备份**全量训练数据、历史评测音频与优化器状态 ⇒ 只能建议关机，不能据此释放实例或删数据盘。
-- **源码 push 不等于部署。** 新成片已观察到 DIS 当前修复源码生效（核验范围与证据见 `TODO.md`），不能继续笼统说调用方全部未部署，也不能外推所有 worker/完整镜像已更新。OmniVoice 运行源码、渲染时权重 SHA 与部署 commit 仍未核验；元数据 `voxcpm.model` 是 DIS 客户端配置，**不是加载证明**。
 - 旧实验数字一律保留：不重跑、不重评分、不挑低分覆盖报告，冻结的 WAV / 报告 / 评分器哈希不动。
-- **「差参考音鲁棒性」方向已立（用户 2026-10-12 提出）**：允许牺牲部分参考一致性换差参考下的输出质量；当前仅完成本地阶段 0（确定性降质器/评测集/训练脚本/测试/文档），**GPU 实验仍处暂停**，按阶段闸门推进（基线无可测退化则不训练）。细节见 `TODO.md` 与 `docs/ref_robustness.md`。
+- **「差参考音鲁棒性」方向已结束（阴性）**：r12b 降质 ref 训练未收窄相似度退缩，不晋级；降质器与脚本已删（git 历史可取），记录见 `docs/ref_robustness.md`。重试前置是先把可信 ref 覆盖做上去。
 
-### 成片反馈的处置顺序（反复验证过，别跳步）
-1. **先排上下游，不自动重开微调。** 删尾/音色/口音类反馈，先比较同一 take 的「服务端输出 → 客户端裁边 → 变速 → 最终 segment」，再谈模型。已证实的删尾来自 DIS `clone_take_edge_hygiene` 与强制 containment（`content_fit.complete=false`），不是生成漏尾。FFmpeg退出码0也可能写空WAV；头裁切后预填静音再变速须校准采样时间戳，不能忽略产物时长探测失败。
-2. **「同角色音色不稳」先验身份链是否真同一条。** 同名不等于同 speaker key / 同 character_id / 同 ref / 同模式；不同 ref、reference-only 与 combined 之间不是模型 A/B，也不能凭一组现象推定 LoRA 克隆能力不足。用户目标是同 ref/同说话人的产出跨句稳定，不要求高度复刻原片音色；输出对参考的相似度不作为唯一优化目标，但不能据此解除换人、性别漂移或源身份风险。降低 CFG 先做固定输入的多 seed 对照，不凭目标调整直接放宽生产身份门。
-3. **裁后必须重新做最终文本 QC。** 有能量 ≠ 有人声 ≠ 通过；硬裁/refit 会让裁前的 pass 失效，须查实际任务的执行与验收日志，不能声称「无 refit 消费者」。裁后漏尾检查不能要求前半句与目标逐token完全相等，ASR前部错字不应掩盖有序对齐末端的删除；此类弱证据只记uncertain，不当真人漏词结论、不触发提前裁词。
-4. **系统顺序**：输入可用性与身份 → 完整候选风险 → 静音/额外发声/正文超窗分流 → 最终音频 QC。**不靠全局加步数、加重试或微调来兜。** 用户允许严重坏例多花少量预算：DIS本地策略为普通默认4次、触发现有强风险门后一次性共享增加2次模型生成，正常片段不扩；不是每层各加2次，也不是2次HTTP各自再多抽。弱情绪/低SNR提示不据此扩预算；部署状态见TODO。
-5. **质检失败时选最佳可用 TTS，不自动回退原声**（此条覆盖旧「内容失败必须丢弃并保原声」的出片要求）。但 keep-best 带 severe 出片**不算质量通过**；无可用 TTS 就保持失败并抑制源人声，显式保留的笑声等不变。风险 take 不续写、不当干净缓存；重试必须改变实际生成条件：未换参考/控制/参数时要换seed，同seed且同有效参数才是缓存伪重试，不能把单变量控制A/B误当伪重试。
-6. **弱证据记 uncertain**，不能认证 `false_alarm`/`aligned`，也不能用来提前裁词。生成音频的词边界走共用证据门 `timestamp_qc.trusted_word_bounds`；Whisper 词时间戳 warning 为空**不等于**可靠强制对齐。
-7. **不凭同名跨身份借音**；参考全静音就是无候选，不能为此关掉保护。异常长音频不等于持续说话，不能凭短语音包络裁未知尾部。
-8. **提前判退但可能出片的候选也要有完整观测**：DIS 长句 `output_vocalization` 会提前返回、跳过后面的 pitch 检查，观测缺失不是稳定通过；服务器其它 F0 估计不可直接混入本地口径。补测只用本地音区算法，不额外触发远端性别确认。
-9. **锚点缓存不能早于元数据/分句/安全窗准备**（原预处理只读到目标 SRT 与临时 speaker，没有源文与风险标记）。参考窗扩长后padding必须重算且只收紧，VAD交集补边不越出输入窗；短参考无法做可靠声纹校验、或speaker_count=1，都不等于已验证单人。VN 音频源语配置 `en` 与中文 `source_text` 的对应要核对，不能直接强改 `zh`；meta 参考文字错误也不证明真实 prompt 错配。
-10. **自动参考音的排序/切音/独立互证统一使用源音频窗**，复用DIS的`cue_reference_start/end`，不拿播放窗或扩展字幕时长充当有效源音时长；相同源窗不算独立证据。换参考失败时来源、锁定状态与参考质量须随已采纳音频回滚，失败尝试日志不能当实际生成来源；旧视频以已采纳请求hash核验字节。
+### 成片反馈的处置（本项目只管模型侧）
+- **不自动重开微调**：成片反馈先确认问题确实来自模型输出（而非裁边、变速、参考音选择等环节），归到模型侧才进入本项目。
+- 归到模型侧后：冻结实际输入（文本/ref 原字节/参数/seed）→ ≥3 相邻 seed 的单变量诊断 → 再决定回退、数据或训练。**连续严重坏例不得永久用「无需微调」结案**。
+- 同 ref/同说话人的产出跨句稳定是目标，不要求高度复刻原片音色；但不能据此放过换人、性别漂移。
+- **弱证据记 uncertain**；真实失败形态必须落成 `eval_cases/` 新 case（带 `note`）。
 
 ### 素材与语料纪律
 - **已确认与疑似问题均从训练候选剔除（用户2026-10-29决定）**：不再等人工确认才隔离，
   同时排除原路径/原音/精确PCM及ref复用；ASR部分对齐不自动放回。保留原件、冻结清单与排除原因，
   疑似仍记uncertain，不冒充已确认坏录音。后续增量混合须继承排除清单；当前候选与范围见TODO顶部。
-- **交付与参考音元数据不增加视频数量**：DIS保留唯一`DUBBED_VIDEO`及原契约，`render_config.clean_delivery`默认true，在上传前流复制清除容器元数据；显式false才嵌入按SHA去重的客户端ref/prompt供待QC提取。sidecar与音频包仍保留内部诊断，不等于可对外脱敏材料。QC rebuild不等于最终批准；新片参考不能凭同名代替旧参考，须本地字节SHA与旧请求记录一致才可认定找回旧客户端输入。恢复字节不等于取得GPU预处理结果/权重身份或完整重放证据。提取命令见DIS README。
 - **合成成片不是训练语料**：不能抽它补真人语料、伪造同人 ref 或混入验证集。收到成片只能登记带时间点与反馈来源的开发坏例，并保留「语言质量未全面验证」。原始 take / ref 未取得时，不拿成片混音伪造因果 A/B、不宣称听感改善，也不猜内部 HTTP 路径去重抽。用户补原片后先核画面流与时间轴；原片混音切窗不等于实际分离/预处理后的 ref，无嵌入配音 meta 也不证明真人来源或训练授权。
 - **`work/for_train`是备料池，不等于已批准训练集**：来源元数据、坏例/评测排除与真正真人音频分开计数；本地`t_*`历史测试数据不入库。沿用远端下载纪律和既有training_pool身份/session/PCM/文本隔离；Hub许可声明或revision不自动证明录音授权、真人身份或实际下载版本，成片参考也不因字节找回变成训练正例。
-- **A/B听评后顺手收录正常候选**：用`scripts/collect_ab_candidates.py <DIS试听包目录>`将有冻结SHA且人工“无明显异常”的现有WAV、文本与反馈放入`work/for_train/ab_candidates`。保留自动风险与未验证项；相对偏好不覆盖异常、不确定或未评。合成候选固定`training_eligible=false/development_only`，不是获授权真人语料或新独立验证集；复制不触发新ASR/TTS，也不覆盖原试听包。
+- **A/B听评后顺手收录正常候选**：用`scripts/collect_ab_candidates.py <试听包目录>`将有冻结SHA且人工“无明显异常”的现有WAV、文本与反馈放入`work/for_train/ab_candidates`。保留自动风险与未验证项；相对偏好不覆盖异常、不确定或未评。合成候选固定`training_eligible=false/development_only`，不是获授权真人语料或新独立验证集；复制不触发新ASR/TTS，也不覆盖原试听包。
 - **候选/回归不能只留目标WAV**：同时保留实际客户端ref/prompt原字节、SHA、文本、请求/有效参数和原始QC/反馈；归档不重采样。导出器的`conditioning.jsonl`与目标标注按试听代号/目标SHA关联；voice_id缓存不可恢复就记缺失。未知同名ref、成片混音及GPU预处理指纹均不能冒充实际参考字节；可重放和可训练是两道不同的门。
 - **四地区短剧来源链接已有（ID/VN/TH/PH），唯一登记处是 `docs/corpus_sourcing.md`。** 音轨语言、真人/合成来源、训练授权与质量**均未核验** ⇒ 只记录，不下载、不入库、不加训。旧「没有 drama」应理解为**尚无已核验可训练素材**，不要重复向用户索要链接。将来要用：先核授权与小样本质量，只在远端下载，按原音频/session/已知身份隔离 split，**不把角色名当配音员身份**。⚠️ **VN 那行只是档案**：vi 已于 2026-10-19 退出目标语种，链接从未下载/核验，**不要删行**（删了等于抹掉用户已提供过的输入，下次又会去要），也不要为它启动任何采集。
 - **drama 不是硬依赖，`enable_proj=true` 也不是必经步骤。** r9 同时改了源、gs2 份额、投影层和步数，只否定当轮组合，不判死整条 ref 路线；先保持投影关闭，数据有效后再单独对照。
@@ -96,7 +87,7 @@ VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语�
 - **工程检查与语言验收分开。** 用户只做声学异常盲听（爆音、金属感、异常娃娃音、明显音色跳变、沙哑粗糙音），**不能要求其填三语种自然度/可懂度**；不确定可留空。口音、语言自然度、情绪一律标「未验证」——没有合格母语评审时，工程检查通过不等于语言验收通过，但这**不阻塞离线候选实验**。高频刺耳检测false不排除沙哑，人工时间点未定位时不把自动候选冒充已确认坏例。细则见 `docs/qc_gates.md`。
 - **口音门禁不能靠 ASR 标签，也不能拿近亲语种听感代替**（原 ms 条目的通用教训，ms 退出后仍适用于任何近亲语种对）：CER 或 Whisper 的语种标签**不是**口音门禁；互通语种之间（历史上是 id/ms）非母语者听不出差别，要判口音必须找该语种母语者。
 - **联合模型是目标，分语种验收是前提**：任一语种相对基座退化即整轮不通过，不许用「平均变好」掩盖。
-- **本项目离线评测仍是 Whisper large-v3**，不因线上 ASR 选型覆盖旧评分。生产 OmniVoice 合成文本 QC 现仅 Whisper（Qwen3-ASR 已移除，`api.py:_validate_asr_backend` 拒绝非 whisper 后端，传 `asr_backend=qwen3` 会报错），词时间戳按 MMS_FA aligner 支持回退。合成内置 Whisper 路径带期望文本 `initial_prompt`，不能和无提示分数直接比。**Whisper GPU 故障不等于需要微调或切 CPU**，也不默认重置设备或降级依赖。
+- **本项目离线评测固定 Whisper large-v3**，不因别处 ASR 选型覆盖旧评分；带期望文本 `initial_prompt` 的分数不能和无提示分数直接比。**Whisper GPU 故障不等于需要微调或切 CPU**。
 - 分语种 ASR 首选需要同 WAV、同语言提示模式、无期望台词提示的对照，衡量误拒/漏检与 QC 总耗时，不凭 CER 最低或模型支持列表指定赢家。泰语已有「额外尾音被 Qwen 记录、Whisper 漏转」的反例 ⇒ 当前**没有**新的分语种 ASR A/B 结论。
 - **当前优先级见 `TODO.md`**：明确坏例定位 → 验收口径/稳定性 → r8 LoRA 强度 → CFG/步数/ref 单变量对照 → 现有单人录音切片配 ref 小实验。
 
@@ -182,13 +173,17 @@ GPU 已 0 MiB）。三个处置，按可靠性排序：
 - **不要 `cat .env`**：里面有 `HF_TOKEN`/`SWANLAB_API_KEY` 等密钥，会原样进对话记录。要看配置就只看键名或布尔存在性，不打印值。
 
 ## 目录结构
-- `src/voxft/data/` — 数据源清单（registry）、下载（download）、加工管线（pipeline）、成片导入（ingest）
-- `src/voxft/train/` — yaml_builder（生成官方训练配置）、launcher（子进程启动训练）、tb_wandb_bridge（兼容文件名，TensorBoard→SwanLab 桥接）
-- `src/voxft/lora/merge.py` — LoRA 合并导出完整模型
-- `src/voxft/hub/sync.py` — HuggingFace 上传
+按领域分层，依赖只向下：`data → train → infer → eval / review → lora / hub → ui`。
+- `src/voxft/data/` — registry（数据源清单）、download、pipeline（加工/切分/配 ref/混合）、ingest（自备素材导入）、segment（MMS-FA 停顿切短段）、prefetch
+- `src/voxft/train/` — yaml_builder（官方训练配置 + `RECIPES` 候选配方）、launcher（预检与启动）、swanlab_bridge（TensorBoard→SwanLab，含 `--backfill`）、runlog（生成 `docs/runs.md` 记录）
+- `src/voxft/infer.py` — 加载基座/LoRA 与合成；`src/voxft/qc/audio.py` — 声学指标
+- `src/voxft/eval.py` — 离线评测（CER/WER/疑似漏尾/声学、`by_lang`、盲听会话）
+- `src/voxft/review.py` — **生产口径候选复评**（短句筛 → 开发集 → 留出集，判据冻结；候选以参数传入）
+- `src/voxft/lora/merge.py`、`src/voxft/hub/sync.py` — LoRA 合并、HuggingFace 上传
 - `src/voxft/ui/` — Gradio 6 Tab 页面（数据集/素材导入/训练/试听/模型管理/日志）
+- `scripts/` — 只放一次性实验接线与小工具（当前：r56 三臂、切分选料、评测集构建、增量混合审计）；可复用逻辑进 `src/voxft`，结束的实验脚本直接删（记录在 `docs/` 与 git 历史）
 - `third_party/VoxCPM/` — **官方仓库 submodule，只读，禁止直接修改**；训练入口为其内 `scripts/train_voxcpm_finetune.py`
-- `configs/` — 生成的训练 YAML；`data/`、`checkpoints/` 为大文件产物（已 gitignore）
+- `configs/` — 生成的训练 YAML；`data/`、`checkpoints/`、`work/` 为大文件产物
 
 ## 常用命令
 ```bash
@@ -208,6 +203,13 @@ uv run python -m voxft.eval base /root/autodl-tmp/voxft_ckpt/<run>/latest \
 # 大 case 集并行加速：N 个进程各跑一片（K 从 0 起），case_id 保持原始序号，跑完合并：
 uv run python -m voxft.eval base --texts-file cases.jsonl --seeds 42 43 44 --shard 0/3
 uv run python -m voxft.eval --merge <shard报告1.json> <shard报告2.json> <shard报告3.json>
+# 候选配方（相对 r50 只改一处；均未验收，默认仍 r50）：--recipe rank32|mlp
+uv run python -m voxft.train.yaml_builder --train <train.jsonl> --val <val.jsonl> --recipe mlp
+# 生产口径复评（GPU 机）：短句筛 vs r50，不变差才跑开发集；胜过 r50 才用一次留出集
+uv run python -m voxft.review stage <label> <run_dir> [--short-only]
+uv run python -m voxft.review final <label>
+# 长朗读句按停顿切 3–6s 准确短段（需 --group qc）
+uv run python -m voxft.data.segment align 0/1 --sources fleurs_th --src <eligible.jsonl> --out <新目录>
 uv run pytest                        # 测试（testpaths=tests，不会去收 third_party 的官方脚本）
 # 训练（在 GPU 机器上，由页面生成的命令）：
 cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetune.py --config_path <生成的yaml>
@@ -259,25 +261,18 @@ cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetu
 - **训练的 ref 模式与推理的 reference-only 模式结构完全一致**（`packers.process_tts_data_with_ref` = `[103 ref 104][text][101 target 102]`）。带控制前缀时必须走 reference-only：combined 模式会拼成 `prompt_text + "(控制)正文"`，前缀跑到句中就失效（`infer._gen_kwargs` 已按此处理）
 - Common Voice 22 官方已从 HF 撤架：数据源已切换到社区镜像 `fsicoli/common_voice_22_0`（非 gated，脚本式数据集，流式下载带 `trust_remote_code`）
 
-## 来自 OmniVoice 生产实践的结论（/Users/dunxu.liu/workspace/others/OmniVoice）
-其配音生产链路：基座模型 + 参考音频零样本克隆，强依赖 `reference_wav_path` 克隆与逐语言文本归一化；生产自 2026-11-11 起叠本仓库 r50 LoRA（早期为纯基座零样本）。据此：
-- **微调方式首选 LoRA**：全量微调更易损害参考音频克隆泛化（生产核心能力）；r=32 说话人适配 / r=64 语言风格适配（本项目默认 64/64/dropout 0.05），`enable_dit: true` 必开
-- **数据必须保留克隆能力**：30–50% 样本带已验证同说话人 `ref_audio`（默认目标 0.5，其中 ref+control 目标 0.3）；缺少可靠身份不强凑。跨语言同人 ref 以 `reference_only=true` 行导入，与目标共用真实身份；中英文回放不是跨语言同人 ref 的替代品
-- **试听/推理默认参数**：`cfg_value=1.8`（2026-12-03 起与线上一致，旧报告各自记录了实际 cfg）、`inference_timesteps=20`（生产基线 10，本项目默认 20 换更高音质）、`retry_badcase=True`（max_times=3、ratio_threshold=6.0）；音频坏例重试时降 CFG 至 1.2–1.6 并加步数
-- 跨语言（中文/英文→Tagalog/泰语/印尼语）：**联合模型是目标，分语种验收是前提**（原「先分别训各语种 LoRA，不要一上来做联合模型」已作废）。基座无语种槽位，联合在训练侧就是普通多源混合，不改 submodule 也不改超参。归因靠四条硬规则：① 训练前先用同一份多语种 case 跑 `eval base` 拿分语种基线；② 看报告 `by_lang`，**任一语种相对基座退化即整轮不通过**，不许用「平均变好」掩盖；③ 至少给 TH 留一个分语种 LoRA 作对照，用来区分「联合不如单语」与「该语种数据不够」；④ 某语种退化或盲听判差 → 该语种退回独立 LoRA，其余继续联合。配比：th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5（全局共享，不按语种各配一份），**等权而非按数据量分配**，缺口不重分配给其他语种。数据准备顺序 TH → TL → ID（是准备顺序不是训练顺序）。id 首轮表演档为 0，只验发音与口语韵律，不声称情绪改善
-
-### 线上真实调用口径（本轮从 OmniVoice 源码与归档 payload 逐条核实，微调要对齐这个）
-OmniVoice 是 GPU 侧合成服务；配音编排在另一个仓库 `dubbing_intelligence_service`。`voxcpm/` 是**推理包的 vendored 副本**，与本项目 submodule 的 `load_lora_weights` 实现完全一致。
-- **推理参数**：实例化点 `api.py:_load_voxcpm_model_sync`（约 3479），`VOXCPM_MODEL_ID` 默认集中在 `model_config.py` = `FrankLiuDundun/voxcpm-finetune-lora`（r50），`load_denoiser` 默认关、`optimize` 默认开。归档生产 payload（`results/voxcpm_quality_cases.json`）实测：`cfg_value=1.8`（**不是本项目默认的 2.0**）、`voxcpm_cfg_auto=True`、`inference_timesteps` 走服务端默认 20、`retry_badcase=False`、`retry_badcase_max_times=1`、`best_of=1`、`max_generation_attempts=1`、`trim_silence_vad=True`、seed 固定。**验收一律 `--cfg-value 1.8`**，用 2.0 测出来的数字不代表线上
-- **seed 的精确语义（2026-09-15 读两个仓库源码核实）**：主调方每请求必传 seed（`dubbing_intelligence_service` `backends/voxcpm.py:812-822`）。默认 `VOXCPM_SPEAKER_STABLE_SEED=true` 时是 **per-speaker stable seed**——`sha256(speaker + model_id + cfg + steps + …)` 派生、**不含文本**（`backends/voxcpm.py:438-463`），**同一说话人的所有 cue 共享同一个 seed**；每个 speaker 首 take 只生活在一个 seed 上，跨 seed 方差在首 take 不可感知。**但重试路径大多换 seed**：模型内 retry_badcase **+1**（`voxcpm2.py:734`）、prompt-leak +1、speaker-mismatch +1、text-regen **+7**、best_of 候选 **+1009**、主调方整轮重试 crc32 重派生；**例外：metallic 质量重试不换 seed**，只降 cfg 加 steps（`api.py:9184-9196`，`api.py:7895` 那句"use a fresh seed"注释与代码不符，以代码为准）。实际生效 seed 经 `effective_seed` 回传、主调方记 `seed_drifted`。⇒ 跨 seed 方差的真实含义是「重试把好 take 换成坏 take」的风险，离线量它要用**相邻偏移 seed**（base/+1/+7）而不是无关大跨度 seed；首 take 稳定性该量的是**跨 cue 一致性**（同 speaker 同 seed 不同文本）
-- **控制前缀线上根本不用**：60/60 份归档响应都是 `control_instruction: ""`、`control_instruction_applied: false`。只有独立的 voice-design 端点会用，且是**英文散文式**描述（`"a calm natural supporting-character voice"`），不是中文情绪标签。所以本轮训练 `with_control=0` 与线上一致，不是缺陷；`Options.control_zh_ratio=0.5` 与线上不符，等有可信标签时再改
-- **参考音频**：按请求传 base64 或用 `voice_id` 命中缓存（`api.py:3054-3073`）。实测捕获到的 ref 是 **24kHz 单声道 4.47s**，来自主调方音色库 `group_f_fleurs.wav`（菲律宾语），**跨语言复用**——归档里那条泰语台词用的是同一条菲律宾语 ref。这正是 `pair_references` 三级优先里「跨语言 ref」那一档要复现的形态。cfg/steps 会按 ref 时长自适应（`api.py:7780-7799`）：<2s→28/1.9、2-4s→24/2.0、**4-5s→20/2.1**、>5s→22/2.2；ref 落盘前做 WPE 去混响 + 对齐到 −18dB active + 裁边，**不重采样**
-- **文本形态**：一请求一个 cue、字幕长度（`"Hindi ko inaasahan na babalik ka pa."` 实测输出 2.395s），`MAX_TEXT_LEN=2000`，**不切分**，保留原始标点与大小写；行首 `(...)` 被保留给控制指令（`api.py:8118`）。→ **训练文本必须带标点与大小写**，这就是 `_TEXT_COLS` 把 `raw_transcription` 排在 `transcription` 之前的原因（FLEURS 的 `transcription` 是全小写去标点的归一变体，fil/vi/id/ms 两列 100% 不同，th 742/2602 不同；**两列的数字序列 100% 一致**，所以这个改动不碰数字，只补标点与大小写）
-- **语种只喂文本归一化，不进模型**：`language`/`target_lang` 只传给 normalizer，没有 language token。TN 分派（`voxcpm/utils/text_normalize.py:364-403`）：zh→zh、en→en、**fil→filipino**（会把数字 verbalize、把 `’di→hindi`、`n’yo→ninyo` 展开）、**vi/id/ms/th→generic 原样透传**。⇒ **数字对 th/vi/id/ms 是原样进模型的，对 fil 是已展开的**，评测 case 要按这个分别设计（`eval_cases/omnivoice_prod.jsonl` 里 `tl_digit` 是压力 case、`tl_digit_prod` 才是线上形态）
-- **线上已知 badcase**（`api.py:339-345` 的 severe 标签集）：`metallic_resonance`（金属音，有专门检测器 + 重试：cfg→`min(cfg−0.25,1.6)` 下限 1.2、steps→24-30）、`text_incomplete`、`source_script_residue`（跨语言配音漏源语言）、`gender_mismatch`、`duration_off_reference`。另有截断/跑飞（`_voxcpm_last_badcase`，`voxcpm2.py:738,1044` 注明「被标记的那条就是实际返回的音频」）与 AudioVAE V2 的 transient smearing / 「麦克风感」混响伪影——**steps 从 10 提到 20 就是为了压它**。⚠️ 这类音色伪影主要是 VAE/CFG/步数的产物，而 LoRA 只动 LM 与 DiT 的 q/k/v/o（`enable_proj: false`，`stop_proj`/`stop_head` 全冻结），**不要指望微调能修好金属音/塑料音，反而可能引入新的**；本项目侧目前也没有能自动测它们的指标（UTMOS 因权重源失效已于 2026-12-03 从代码删除）
-- **单一引擎**：Fish Speech 与 OmniVoice Cloud 合成链已移除（`README.md:3`），失败显式报错不切换（`docs/dubbing_vast_ai_api_zh.md:35`）。所以 VoxCPM2 既是默认也是唯一，微调质量直接等于线上质量
-- **输出带宽是 16k 容器装 48k，模型侧定案（2026-09-15 实测结案）**：本项目自己的 `voxft.eval` **裸输出**（84 条 base、无 OmniVoice 后处理）`spectral_rolloff_99` 中位 **7262Hz**、16-24kHz 能量占比 max 0.0035%（砖墙），与 OmniVoice 后处理过的输出同一堵墙——**不是后处理链压的，是 VAE 16k 编码器决定的，cfg/steps 全网格无效、LoRA 结构上碰不到**。要 >8kHz 带宽只能靠推理后处理 BWE（独立立项，不占微调轮次）。微调能碰的只有「带内明亮度」`band_ratio_2_8k`：base 中位 0.162，r2 配对 Δ 均值 **-0.0143、71% 对子变暗**。后续实测（2026-09-15）：r1（纯 FLEURS）0.1642 ≈ base、r2 0.1524、r3 0.1550——**变暗幅度与 gigaspeech2 份额相关**；但训练源本身的 band_ratio 分布 gigaspeech2 与 FLEURS 几乎相同（各源 p50 都在 0.013-0.046，差异不在 2-8k 占比），⇒ **变暗机制不是源的可测谱倾斜，「按明亮度筛样本」没有可操作的靶子**，不要为此发明过滤规则。量级小（-8.6%）且盲听无人抱怨明亮度，真在意就调 gigaspeech2 份额（r3 证明这会伤 vi）或后处理 EQ，不占数据侧轮次
-- **接入方式**：`api.py` 现在**不传任何 LoRA 参数**，所以两条路——① 零改动：把 merged 完整模型放在仓库根，`VOXCPM_MODEL_ID=FrankLiuDundun/voxcpm-finetune-lora` 即可；② LoRA：加一行 `lora_weights_path=<目录>`。`from_pretrained` 会**自动读同目录的 `lora_config.json`**（`core.py:48-58`）来对齐 r/alpha，所以 LoRA 目录必须**同时**含 `lora_weights.safetensors` 与 `lora_config.json`——只传 safetensors 会回落到 `LoRAConfig(enable_lm=True, enable_dit=True)` 的 **r=8 默认值**，形状不匹配、键被静默跳过。另：`core.py` 的 docstring 写「.pth 或 lora_weights.ckpt」是**过时的**，`voxcpm2.py:1310-1325` 实际优先读 safetensors
+## 生产推理口径（验收必须对齐；只列约束本项目的部分）
+线上是「VoxCPM2 + 本仓库 LoRA + 参考音频零样本克隆」，单一引擎，微调质量直接等于线上质量。本项目只负责权重与离线验收，据此：
+- **微调方式首选 LoRA**：全量微调更易损害参考音频克隆泛化；r=64 语言风格适配（默认 64/64/dropout 0.05），`enable_dit: true` 必开。
+- **数据必须保留克隆能力**：30–50% 样本带已验证同说话人 `ref_audio`（默认目标 0.5，其中 ref+control 目标 0.3）；缺少可靠身份不强凑。跨语言同人 ref 以 `reference_only=true` 行导入；中英文回放不是它的替代品。
+- **推理参数**：`cfg_value=1.8`、步数按参考时长自适应（<2s 28 / 2–5s 24 / ≥5s 22，`voxft.review.steps_for`）、单次生成不重试、seed 固定。**验收一律 cfg 1.8**；试听默认 `inference_timesteps=20`。
+- **seed 语义**：线上同一说话人所有 cue 共享一个 seed，重试才换相邻 seed ⇒ 离线量跨 seed 风险用**相邻 seed**（42–46），首 take 稳定性量的是同 ref 同 seed 的**跨 cue 一致性**。
+- **控制前缀线上不用**（reference-only，情绪来自参考音）：训练 `with_control=0` 与线上一致；`Options.control_zh_ratio=0.5` 等有可信标签再用。
+- **参考音频**：24kHz 单声道、约 4–5s，**跨语言复用**（中/英/菲律宾语 ref → th/tl/id）；`pair_references` 的跨语言 ref 档就是复现这个形态。
+- **文本形态**：一请求一个字幕长度 cue，不切分，保留标点与大小写 ⇒ 训练文本必须带标点与大小写（`_TEXT_COLS` 把 `raw_transcription` 排在 `transcription` 之前的原因；两列数字序列一致）。
+- **语种只影响文本归一化，不进模型**（无 language token）：fil 数字会被展开成词，th/vi/id 数字原样进模型 ⇒ 评测 case 分别设计（`tl_digit` 是压力 case，`tl_digit_prod` 才是线上形态）。
+- **LoRA 交付物**：目录必须同时含 `lora_weights.safetensors` 与 `lora_config.json`（推理侧据此对齐 r/alpha/目标层，缺了会回落 r=8 并静默跳过键）；或交付 merged 完整模型。
+- **LoRA 修不了的**：金属音/塑料音/「麦克风感」主要是 VAE/CFG/步数的产物，LoRA 只动 LM 与 DiT 的线性层，**不要指望微调修好，反而可能引入新的**；输出带宽约 7.3kHz 砖墙由 VAE 16k 编码器决定，cfg/steps/LoRA 都碰不到。「带内明亮度」`band_ratio_2_8k` 随 gigaspeech2 份额略降（−8.6%），无可操作的筛选靶子，不为此发明过滤规则。
 
 ## 踩坑与约定（已修复问题的沉淀，勿回退）
 
@@ -302,8 +297,8 @@ OmniVoice 是 GPU 侧合成服务；配音编排在另一个仓库 `dubbing_inte
 - **上传 HF**：`hf-mirror` **只读不写**，上传必须 `source /etc/network_turbo` + `HF_ENDPOINT=https://huggingface.co`。**xet 必须开（2026-10-21 实测反转）**：经典 LFS/S3 分片路径经代理会被中间盒在**每文件 96MB 处截断**（普通客户端与 hf_transfer 均同点失败、重试无用），而 xet 走 CAS 分块协议直接绕过、4.9G 三分钟传完——**不要再显式设 `HF_HUB_DISABLE_XET=1`**（该变量只在上传走不通 xet 的旧场景适用；下载走镜像时仍需自动关 xet，不受影响）。⚠️ **`merge_lora` 会把基座的 `README.md` 一起拷过来**，而 `upload_folder` 只在 README 不存在时才生成卡片 ⇒ merge 后必须**显式覆盖** `README.md`（用 `docs/model_card.md`）。
 - **训练默认**：`batch_size=2 + 梯度累积=8`（等效 batch 还需乘 GPU 数）；页面按 1 epoch 自动算步数，**换清单/卡数要重建配置**（`.plan.json` 留审计）；启动带 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`；`save/valid_interval=250`；结束只保留最新 5 次 LoRA 运行。官方脚本"最后一步必存"会让短 run 多出冗余 `step_*`（submodule 只读改不了，磁盘紧就手动删）。
 - **手动 nohup 启训练时必须另起 SwanLab 桥接**：`launcher.start_local()` 会调 `start_bridge`，但那是**进程内 daemon 线程**，而远程按约定是 `nohup python <train脚本>` 裸启、根本不走 `start_local` ⇒ 桥接会被静默绕过（r24/r25 两轮都因此漏掉）。启训练的同批命令里加一条
-  `setsid nohup python -X utf8 -u -m voxft.train.tb_wandb_bridge <ckpt>/logs <run_name> > <日志> 2>&1 &`；
-  **漏了可以事后回补**：`scripts/wandb_backfill.py <ckpt>/logs <run_name>` 从头读取、追平即退（`sync_once` 按 `_max_step` 增量，标量/阶段门/音频按 step 对齐）。文件名保留只为兼容历史 run 命令，内部是 SwanLab-only。桥接不影响训练进程，崩了也不会带走训练。
+  `setsid nohup python -X utf8 -u -m voxft.train.swanlab_bridge <ckpt>/logs <run_name> > <日志> 2>&1 &`；
+  **漏了可以事后回补**：`python -m voxft.train.swanlab_bridge <ckpt>/logs <run_name> --backfill` 从头读取、追平即退（`sync_once` 按 `_max_step` 增量，标量/阶段门/音频按 step 对齐）。桥接不影响训练进程，崩了也不会带走训练。
   只需配置 `SWANLAB_API_KEY`；上传失败不标记已同步，下轮重试，错误写入 `_backend_errors` 并出现在回补/桥接日志。
 - **`max_grad_norm=1.0`、`num_workers=8`**：官方 v2 就是这两个值（早先写的"默认 0 = 不裁剪"是错的）。情感语料动态大，不裁剪更容易出梯度尖峰。
 - **推理**：`load_denoiser=False`（去噪器依赖 modelscope，试听不需要）。

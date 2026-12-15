@@ -1,7 +1,7 @@
 [project]
 name = "voxft"
 version = "0.1.0"
-description = "VoxCPM 2 微调工作台：Tagalog/泰语/印尼语高质量语料加工、LoRA/全量微调、SwanLab 监控、HF 同步"
+description = "VoxCPM 2 多语种 LoRA 微调工作台：泰语/Tagalog/印尼语语料加工、联合 LoRA 训练、分语种评测、HuggingFace 同步"
 requires-python = "==3.11.*"
 dependencies = [
     "gradio>=4.44",

@@ -59,18 +59,15 @@ def test_control_prefix_does_not_hide_sparse_target():
 def test_all_candidate_gates_use_the_same_pending_review(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     incremental = importlib.import_module("incremental_mix")
-    pool = importlib.import_module("training_pool")
     row = sample()
     assert incremental.row_issues(row, set(), set()) == ["text_duration_review_pending"]
     audit = incremental.audit_mix([row], [], set())
     assert len(audit["violations"]) == 1
     assert audit["violations"][0]["text_duration_diagnostic"] == pipeline.text_duration_review(row)
-    assert pool.metadata_rejection(row, set(), set()) == "text_duration_review_pending"
     kept, rejected = incremental.eligible_additions([row], [], [], set())
     assert kept == [] and rejected == {"text_duration_review_pending": 1}
     accepted = approve(row)
     assert incremental.row_issues(accepted, set(), set()) == []
-    assert pool.metadata_rejection(accepted, set(), set()) is None
 
 
 def test_pipeline_quarantines_after_trim_without_extra_asr(monkeypatch, tmp_path):

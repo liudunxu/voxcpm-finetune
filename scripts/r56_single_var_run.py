@@ -8,14 +8,16 @@ lr 1e-4, batch 2x8, wd .01, 3 epochs, warmup ~9.8%):
              hours drop, so this confounds "shorter" with "less" - plan.json records lost hours per language.
   mlp      - add gate/up/down_proj to LM and DiT LoRA targets. merge_lora and production from_pretrained read
              targets from lora_config.json, so no serving change is needed.
-Evaluate each like r54/r55: candidate_stage_20261123.py short cues vs r50, then a NEW unused dev set (reserved sets
-are spent). Production is never switched by this script.
+The rank32 / mlp changes are voxft.train.yaml_builder.RECIPES. Production is never switched by this script.
 
   python scripts/r56_single_var_run.py build|train rank32|maxdur12|mlp
+  python -m voxft.review stage r56_<arm> /root/autodl-tmp/r56_<arm>_20261203   # short cues vs r50, then dev
 """
-import importlib.util
 import json
 import math
+import os
+import shutil
+import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -23,28 +25,24 @@ from pathlib import Path
 
 import yaml
 
-HERE = Path(__file__).resolve().parent
+from voxft.paths import ROOT as REPO
+from voxft.review import read_jsonl, sha
+from voxft.train.yaml_builder import RECIPES
+
 ROOT = Path('/root/autodl-tmp')
 R50 = ROOT / 'r50_3ep_20261103'
 BASE = ROOT / 'r49_segments_20261103'
 ARMS = ('rank32', 'maxdur12', 'mlp')
 MAX_DUR = 12.0
-MLP = ['gate_proj', 'up_proj', 'down_proj']
 EFFECTIVE_BATCH = 16
 
 
 def arm_config(cfg: dict, arm: str) -> dict:
     """Return a copy of the r50 config with only the arm's variable changed."""
     cfg = json.loads(json.dumps(cfg))
-    lora = cfg['lora']
-    if arm == 'rank32':
-        lora['r'] = lora['alpha'] = 32
-    elif arm == 'mlp':
-        base = ['q_proj', 'v_proj', 'k_proj', 'o_proj']
-        lora['target_modules_lm'] = base + MLP
-        lora['target_modules_dit'] = base + MLP
-    elif arm != 'maxdur12':
+    if arm not in ARMS:
         raise ValueError(f'unknown arm {arm}')
+    cfg['lora'].update(RECIPES.get(arm, {}))
     return cfg
 
 
@@ -57,22 +55,14 @@ def cap_rows(rows, max_dur=MAX_DUR):
     return kept, {k: round(v, 3) for k, v in sorted(lost.items())}
 
 
-def _r53():
-    spec = importlib.util.spec_from_file_location('r53', HERE / 'r53_balanced_pool_run.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def _out(arm):
     return ROOT / f'r56_{arm}_20261203'
 
 
 def build(arm):
-    r53 = _r53()
     out = _out(arm)
     out.mkdir(exist_ok=False)
-    rows = r53.rd(BASE / 'train.jsonl')
+    rows = read_jsonl(BASE / 'train.jsonl')
     lost = {}
     if arm == 'maxdur12':
         rows, lost = cap_rows(rows)
@@ -89,7 +79,7 @@ def build(arm):
     (out / 'train.yaml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))
     plan = {'run_name': f'lora_joint3_r56_{arm}_3ep', 'arm': arm, 'created': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
             'rows': len(rows), 'steps': steps, 'epochs': 3, 'lost_hours_by_lang': lost, 'lora': cfg['lora'],
-            'inputs_sha256': {str(p): r53.sha(p) for p in {train_manifest, BASE / 'val.jsonl', R50 / 'train.yaml',
+            'inputs_sha256': {str(p): sha(p) for p in {train_manifest, BASE / 'val.jsonl', R50 / 'train.yaml',
                                                            out / 'train.yaml', Path(__file__)}},
             'change_vs_r50': arm, 'production_changed': False}
     (out / 'plan.json').write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -97,9 +87,34 @@ def build(arm):
 
 
 def train(arm):
-    r53 = _r53()
-    r53.OUT, r53.RUN_NAME = _out(arm), f'lora_joint3_r56_{arm}_3ep'
-    r53.train()
+    """Blocking run of the official trainer + SwanLab bridge; verifies frozen inputs and the final step."""
+    out = _out(arm)
+    plan = json.loads((out / 'plan.json').read_text(encoding='utf-8'))
+    for p, d in plan['inputs_sha256'].items():
+        assert sha(p) == d, p
+    py = sys.executable
+    env = {**os.environ, 'PATH': f'{REPO}/.venv/bin:/root/.local/bin:/usr/bin:/bin', 'HF_HUB_OFFLINE': '1',
+           'TRANSFORMERS_OFFLINE': '1', 'PYTORCH_CUDA_ALLOC_CONF': 'expandable_segments:True', 'OMP_NUM_THREADS': '4'}
+    ck = out / 'checkpoint'
+    (ck / 'logs').mkdir(parents=True, exist_ok=True)
+    bridge = subprocess.Popen([py, '-X', 'utf8', '-u', '-m', 'voxft.train.swanlab_bridge', str(ck / 'logs'),
+                               plan['run_name']], cwd=REPO, env=env,
+                              stdout=(out / 'bridge.log').open('w'), stderr=subprocess.STDOUT)
+    code = subprocess.call([py, '-X', 'utf8', '-u', str(REPO / 'third_party/VoxCPM/scripts/train_voxcpm_finetune.py'),
+                            '--config_path', str(out / 'train.yaml')], cwd=REPO / 'third_party/VoxCPM', env=env,
+                           stdout=(out / 'train.log').open('w'), stderr=subprocess.STDOUT)
+    state = json.loads((ck / 'latest/training_state.json').read_text()) if code == 0 else None
+    if code != 0 or state['step'] < plan['steps'] - 1:
+        bridge.terminate()
+        raise RuntimeError(f'training failed: exit {code}, state {state}')
+    time.sleep(90)  # let the bridge forward the last scalars
+    bridge.terminate()
+    latest = sha(ck / 'latest/lora_weights.safetensors')
+    for d in sorted(ck.glob('step_*')):          # keep only latest (disk); drop optimizer
+        shutil.rmtree(d)
+    (ck / 'latest/optimizer.pth').unlink(missing_ok=True)
+    (out / 'train.done.json').write_text(json.dumps({'state': state, 'lora_sha256': latest}))
+    print('trained', state, latest)
 
 
 if __name__ == '__main__':

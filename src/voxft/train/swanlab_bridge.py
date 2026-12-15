@@ -10,6 +10,7 @@ import math
 import statistics
 import sys
 import threading
+import time
 from pathlib import Path
 
 from ..paths import CONFIG_DIR, env
@@ -347,9 +348,22 @@ def serve(tb_dir: str | Path, run_name: str, interval: float = 30.0,
         stop_event.wait(interval)
 
 
+def backfill(tb_dir: str | Path, run_name: str) -> int:
+    """回补已结束的训练：从头读取、增量转发，连续三次读到 0 条即退出。"""
+    state: dict = {}
+    idle = total = 0
+    while idle < 3:
+        n = sync_once(tb_dir, run_name, state)
+        total += n
+        print(f"forwarded={n} total={total} max_step={state.get('_max_step', -1)}", flush=True)
+        idle = idle + 1 if n == 0 else 0
+        time.sleep(5)
+    return total
+
+
 if __name__ == "__main__":
-    import sys
-    if len(sys.argv) < 3:
-        print("用法: python -m voxft.train.tb_wandb_bridge <tb_dir> <run_name>")
+    args = [a for a in sys.argv[1:] if a != "--backfill"]
+    if len(args) != 2:
+        print("用法: python -m voxft.train.swanlab_bridge <tb_dir> <run_name> [--backfill]")
         raise SystemExit(1)
-    serve(sys.argv[1], sys.argv[2])
+    (backfill if "--backfill" in sys.argv else serve)(*args)

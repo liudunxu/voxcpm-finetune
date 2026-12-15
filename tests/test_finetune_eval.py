@@ -547,3 +547,19 @@ def test_eval_per_case_cfg_and_steps_override(tmp_path, monkeypatch):
     assert [kw["inference_timesteps"] for kw in kwargs] == [28, 24]
     assert all(kw["cfg_value"] == 1.8 for kw in kwargs)
     assert [i["effective_inference_timesteps"] for i in report["items"]] == [28, 24]
+
+
+def test_recipe_changes_only_its_lora_fields(monkeypatch, tmp_path):
+    import yaml
+    from voxft.train import yaml_builder as builder
+    monkeypatch.setattr(builder, "CONFIG_DIR", tmp_path)
+    train = tmp_path / "train.jsonl"
+    train.write_text('{"audio": "a.wav", "text": "x", "lang": "th"}\n', encoding="utf-8")
+    load = lambda name, **kw: yaml.safe_load(builder.build_yaml(name, "", str(train), **kw).read_text())
+    base, mlp, r32 = load("a"), load("b", recipe="mlp"), load("c", recipe="rank32")
+    assert "target_modules_lm" not in base["lora"] and base["lora"]["r"] == 64
+    assert mlp["lora"]["target_modules_dit"][-3:] == ["gate_proj", "up_proj", "down_proj"]
+    assert (r32["lora"]["r"], r32["lora"]["alpha"]) == (32, 32)
+    for other in (mlp, r32):
+        assert {k: v for k, v in other.items() if k not in ("lora", "save_path", "tensorboard")} == \
+               {k: v for k, v in base.items() if k not in ("lora", "save_path", "tensorboard")}

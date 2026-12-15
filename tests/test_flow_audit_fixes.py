@@ -30,7 +30,7 @@ def test_stop_local_kills_whole_process_group():
 
 
 def test_bridge_serve_survives_transient_backend_failure(monkeypatch, capsys):
-    from voxft.train import tb_wandb_bridge as bridge
+    from voxft.train import swanlab_bridge as bridge
     stop = threading.Event()
     calls = []
 

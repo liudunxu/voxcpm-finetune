@@ -33,6 +33,17 @@ DEFAULTS = {
 LORA_PRESET = {"learning_rate": 1e-4, "r": 64, "alpha": 64, "dropout": 0.05}
 FULL_PRESET = {"learning_rate": 1e-5}  # 约为 LoRA 的 1/10，防灾难性遗忘
 
+# 相对 r50 只改一处 lora 字段的候选配方（依据 docs/tts_finetune_deepdive_20261123.md）。
+# 均未过分语种验收，默认仍是 r50；只列不改 submodule、线上按 lora_config.json 即可加载的做法
+# （DoRA / LoRA+ 需要改官方 LoRALinear 或优化器分组，线上 vendored 推理包也读不了）。
+_ATTN = ["q_proj", "v_proj", "k_proj", "o_proj"]
+_MLP = ["gate_proj", "up_proj", "down_proj"]
+RECIPES = {
+    "r50": {},
+    "rank32": {"r": 32, "alpha": 32},  # arXiv 2606.26618：VoxCPM2 上 r64 在韩语显著变差
+    "mlp": {"target_modules_lm": _ATTN + _MLP, "target_modules_dit": _ATTN + _MLP},  # 注意力+MLP 全线性层
+}
+
 
 def manifest_langs(train_manifest: str) -> dict[str, int]:
     """清单里各语种的条数；未标 lang 的行归到 unknown（联合微调时它会直接暴露出来）。"""
@@ -59,7 +70,7 @@ def steps_for_epochs(train_manifest: str, epochs: float, batch_size: int = 2,
 def build_yaml(run_name: str, pretrained_path: str, train_manifest: str,
                val_manifest: str = "", finetune_type: str = "lora",
                overrides: dict | None = None, *, epochs: float | None = None,
-               gpus: int = 1) -> Path:
+               gpus: int = 1, recipe: str = "r50") -> Path:
     """生成官方训练脚本可用的 YAML，写入 configs/<run_name>.yaml。"""
     if finetune_type not in ("lora", "full"):
         raise ValueError("finetune_type 必须是 lora 或 full")
@@ -87,7 +98,10 @@ def build_yaml(run_name: str, pretrained_path: str, train_manifest: str,
             "r": LORA_PRESET["r"],
             "alpha": LORA_PRESET["alpha"],
             "dropout": LORA_PRESET["dropout"],
+            **RECIPES[recipe],
         }
+    elif recipe != "r50":
+        raise ValueError("recipe 只适用于 LoRA")
     else:
         cfg["learning_rate"] = FULL_PRESET["learning_rate"]
     cfg["max_steps"] = cfg["num_iters"]
@@ -155,9 +169,10 @@ if __name__ == "__main__":
     # r50（约15h）3 epoch 是现有最佳；r17（69h×2）过拟合、r27（25h×3）无收益，大语料先降 epoch
     ap.add_argument("--epochs", type=float, default=3.0)
     ap.add_argument("--gpus", type=int, default=1)
+    ap.add_argument("--recipe", choices=sorted(RECIPES), default="r50", help="非 r50 均为未验收的单变量候选")
     args = ap.parse_args()
     from .launcher import resolve_base_path
     base = resolve_base_path(args.base or env("VOXCPM_BASE_PATH") or "openbmb/VoxCPM2",
                              progress=print)
     print(build_yaml(args.run or default_run_name("lora", args.train), base, args.train,
-                     args.val, epochs=args.epochs, gpus=args.gpus))
+                     args.val, epochs=args.epochs, gpus=args.gpus, recipe=args.recipe))

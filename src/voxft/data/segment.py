@@ -1,11 +1,13 @@
-"""2026-11-03: cut long FLEURS train utterances into 3–6s pause-bounded segments (TL/ID) with MMS forced alignment.
+"""Cut long read-speech utterances into 3–6s pause-bounded segments with MMS forced alignment (2026-11-03).
+
+  python -m voxft.data.segment align|qc|finalize [k/n] --sources fleurs_th --src <eligible.jsonl> --out <new dir>
 
 Why: TL training audio is FLEURS only (p50 ~10s, 4 clips <=4s, 61 independent 3–8s clips) while production cues
 are short. Industry practice for long read-speech corpora is to segment at natural pauses using a CTC forced
 aligner and keep the matching transcript span. The 3–30s training guard is respected (segments are 3–6s).
 
 Rules (frozen here):
-- Input = current safe candidate train.jsonl (inherits every historical exclusion); fleurs_tl / fleurs_id rows only.
+- Input = eligible rows jsonl that already inherits every historical exclusion; only --sources rows are used.
 - Rows whose text contains digits are skipped (verbalisation is ambiguous for alignment).
 - Cut only where the aligned inter-word gap >= 0.15s; cut at the gap midpoint, keeping <=0.10s leading and
   <=0.15s trailing silence (project tail cap).
@@ -21,22 +23,20 @@ from pythainlp newmm and are romanized with uroman; segment text is the original
 import argparse
 import json
 import re
-import sys
 import unicodedata
 from pathlib import Path
 
-SRC = Path('/root/autodl-tmp/music_excluded_20261029/run/candidate/current/train.jsonl')
-OUT = Path('/root/autodl-tmp/seg_short_20261103')
-REPO = Path('/root/voxcpm-finetune')
-LANG_SOURCES = {'fleurs_tl': 'tl', 'fleurs_id': 'id'}
-SOURCE_LANG = {'fleurs_tl': 'tl', 'fleurs_id': 'id', 'fleurs_th': 'th'}
+from ..paths import ROOT as REPO
+
+SRC = OUT = None  # set by the CLI
+SOURCES: set = set()
 GAP, LEAD, TAIL = 0.15, 0.10, 0.15
 MIN_D, MAX_D = 3.0, 6.0
 
 
 def norm_word(w):
     w = unicodedata.normalize('NFKD', w.lower())
-    return ''.join(c for c in w if 'a' <= c <= 'z' or c == "'")
+    return ''.join(c for c in w.replace('đ', 'd') if 'a' <= c <= 'z' or c == "'")  # đ has no NFKD form
 
 
 def split_words(text, lang, romanize=None):
@@ -70,11 +70,10 @@ def read_jsonl(p):
 def align_part(k, n):
     import soundfile as sf
     import torch
-    import torchaudio
     from torchaudio.pipelines import MMS_FA as bundle
     torch.set_num_threads(2)
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-    rows = [r for r in read_jsonl(SRC) if r.get('source_id') in LANG_SOURCES]
+    rows = [r for r in read_jsonl(SRC) if r.get('source_id') in SOURCES]
     rows = [r for i, r in enumerate(rows) if i % n == k]
     model, tokenizer, aligner = bundle.get_model().to(dev).half().eval(), bundle.get_tokenizer(), bundle.get_aligner()
     out_rows = []
@@ -82,7 +81,7 @@ def align_part(k, n):
     for r in rows:
         if re.search(r'\d', r['text']):
             continue
-        tokens, words, joiner = split_words(r['text'], LANG_SOURCES[r['source_id']])
+        tokens, words, joiner = split_words(r['text'], r['lang'])
         if not words or not all(words):
             continue
         wav, sr = sf.read(r['audio'], dtype='float32')
@@ -147,9 +146,7 @@ def align_part(k, n):
 
 
 def qc_part(k, n):
-    from difflib import SequenceMatcher  # noqa: F401
-    sys.path.insert(0, str(REPO / 'src'))
-    from voxft import eval as ev
+    from .. import eval as ev
     from faster_whisper import WhisperModel
     rows = [x for f in sorted(OUT.glob('aligned_part*.jsonl')) for x in read_jsonl(f)]
     rows = [x for i, x in enumerate(rows) if i % n == k]
@@ -170,7 +167,8 @@ def finalize():
     import soundfile as sf
     import numpy as np
     eval_texts = set()
-    for f in list((REPO / 'eval_cases').glob('*.jsonl')) + [Path('/root/autodl-tmp/prod_review_20261103/short_cases.jsonl')]:
+    from ..review import ROOT as REVIEW
+    for f in list((REPO / 'eval_cases').glob('*.jsonl')) + [REVIEW / 'short_cases.jsonl']:
         for line in f.read_text(encoding='utf-8').splitlines():
             try:
                 t = json.loads(line).get('text')
@@ -215,11 +213,11 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', choices=['align', 'qc', 'finalize'])
     ap.add_argument('shard', nargs='?', default='0/1')
-    ap.add_argument('--sources', default=','.join(LANG_SOURCES), help='comma list, e.g. fleurs_th')
-    ap.add_argument('--out', type=Path, default=OUT, help='new dir per run; never reuse an old run dir')
-    ap.add_argument('--src', type=Path, default=SRC, help='eligible rows jsonl (e.g. from r54_th_segment_input.py)')
+    ap.add_argument('--sources', required=True, help='comma list of source_id, e.g. fleurs_th,fleurs_vi (lang comes from each row)')
+    ap.add_argument('--out', type=Path, required=True, help='new dir per run; never reuse an old run dir')
+    ap.add_argument('--src', type=Path, required=True, help='eligible rows jsonl (e.g. from scripts/r54_th_segment_input.py)')
     a = ap.parse_args()
-    LANG_SOURCES = {s: SOURCE_LANG[s] for s in a.sources.split(',')}
+    SOURCES = set(a.sources.split(','))
     OUT, SRC = a.out, a.src
     k, n = map(int, a.shard.split('/'))
     {'align': lambda: align_part(k, n), 'qc': lambda: qc_part(k, n), 'finalize': finalize}[a.cmd]()
