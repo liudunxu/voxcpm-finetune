@@ -1,55 +1,33 @@
 # AGENTS.md
 
 ## 项目简介
-VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语料的下载与加工、跨语言（中文→目标语言）混合微调、LoRA/全量训练管理、SwanLab 监控、LoRA merge、HuggingFace 同步。**目标是多语种联合微调（`TARGET_LANGS=(th,tl,id,vi,en)`，vi/en 于 2026-11-17 加入，ms 仍退出）：一个 LoRA 同时提升这几种语言的配音质量，但验收必须分语种做**（见「当前生效边界」）。Gradio 页面端口 **6006**。
+VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语/越南语/英语高质量语料的下载与加工、跨语言（中文→目标语言）混合微调、LoRA/全量训练管理、SwanLab 监控、LoRA merge、HuggingFace 同步。**目标是多语种联合微调（`TARGET_LANGS=(th,tl,id,vi,en)`，vi/en 于 2026-11-17 加入，ms 仍退出）：一个 LoRA 同时提升这几种语言的配音质量，但验收必须分语种做**（见「当前生效边界」）。Gradio 页面端口 **6006**。
 
-## 当前生效边界（2026-10-19 核验）
+## 当前生效边界（2026-12-15 核验）
 
 > 本节只留**现在仍然生效**的决定，按主题归并，不再按日期追加。要去哪里找细节：
 > **当前该做什么**看 `TODO.md`（已完成的历史流水在 `docs/todo_history.md`）；**被本节收敛掉的逐轮流水原文**看 `docs/execution_log.md`；训练记录 `docs/runs.md`；验收口径 `docs/qc_gates.md`；踩坑依据 `docs/pitfalls.md`；语料 `docs/corpus_sourcing.md`；各轮实验 `docs/experiments_20260917_18.md`。历史文档里提到的已删脚本/模块从 git 历史取。
 > 旧文档里过时的门槛与「下一步」不覆盖本节。
 
 ### 生产与训练状态
-- **2026-11-19 TTS 引擎平替调研与 VoxCPM2 版本/参数核实（联网核到原文）**：结论**没有可平替 VoxCPM2 的开源模型**，
-  瓶颈是 th/tl/id/vi 覆盖而非模型新旧。Qwen3-TTS（2026-01 开源，Apache-2.0，0.6B/1.7B）开源版仅
-  中英日韩德法俄葡西意 10 语，**无东南亚目标语种**（th/id/vi 只在闭源云 API）；Fun-CosyVoice3-0.5B（含 RL 版，
-  Apache-2.0）9 语同样无东南亚；IndexTTS-2 系中英日西阿。**当时列为局部对照的 MOSS-TTS v1.5，2026-11-23 复核后保留候选但纠正规格**：
-  8B Delay 与 4B Local-Transformer 两个 v1.5 均为 Apache-2.0、31 语含 tl/th/vi/ms、**无 id**；
-  **仅 Local 4B 使用原生 48kHz 双声道 Audio Tokenizer v2，8B v1.5 仍是 24kHz 单声道**，不得混写。
-  th/tl/vi 是带显式语言标签的续训新增，官方未公开其分语种训练量、CER/WER 或母语听评，不能视为质量已验证；
-  普通克隆可不传参考文本，优先以 Local 4B 做 en/th/tl/vi reference-only 局部零样本对照，不自动训练或切换。
-  Fish Audio S2/Drama-3 社区许可（2026-10-13 版）：商用限年营收 <50 万美元（交付成片音频的配音制作形态豁免、
-  托管 TTS 服务不豁免），且**禁止用其材料/输出训练、蒸馏或改进任何语音生成模型**（封死拿其输出补语料的路）；
-  S2-Pro 权重仍纯研究许可。反向证据：CosyVoice3 官方评测表里 VoxCPM test-zh CER 0.93 全表最低、SS 77.2 第二，
-  表中「VoxCPM 0.5B」指 **VoxCPM1**；**VoxCPM2 主干实测 2,290,004,544 参数（约 2.29B，BF16，HF safetensors 元数据）**，
-  AudioVAE 单独 `audiovae.pth` 约 360MB；LoRA 可训参数 DiT-only rank32 约 334 万 / r48 enable_lm 约 1809 万（<1% 基座）。
-  本仓库 submodule 钉 `f772e49`（2026-09-02）= **2.0.3-33-gf772e49**，官方最新 tag 仍 2.0.3，上游 main 已领先 13 提交
-  （`300e426`），bump 须单独评估不改旧冻结产物。**2026-12-03 复核**：HF `openbmb/VoxCPM2` 权重自 2026-08-18 未变（其后仅 README），本项目快照 `32279eff` 即最新权重；上游 13 提交为文档/i18n/Hub 路径解析与训练数据预处理并行化（`f0c787f`，新增 `preprocessing_num_workers`），后者改为**按清单首行推断 datasets schema**，本项目清单逐行字段不齐，可能直接报错或丢列 ⇒ 暂不 bump，须先在 GPU 机用 r50 清单冒烟（加载行数/列与旧版一致）再升。生产仍 VoxCPM2+r50 LoRA，不切换；任何「更好」宣称须过本项目
-  分语种验收门（≥3 seed + 母语评审）才算数。**同日补充近 3 个月（2026-08~11）新模型复查**：
-  Higgs TTS 3（bosonai/higgs-tts-3-4b，4B，HF 卡 2026-09-04 更新）102 语且 th/tl/id/vi 全在自报 WER/CER<5
-  精调档，是唯一全覆盖候选，但**研究/非商业许可**，嵌入产品/服务需 Boson AI 单独商业授权
-  （Creator Use Grant 只豁免内容创作者，配音生产服务不能自行认定豁免）；ZONOS3-Mini（Zyphra，2026-11-11，
-  Apache-2.0，800M MoE/100M 激活）无官方语种列表、参考音频克隆模式显著弱于说话人嵌入模式（自报），暂不列候选；
-  Ming-3.0-tts（蚂蚁百灵，2026-10-19，MIT）仅中英德西法日韩+粤语/川语，无东南亚；Confucius4-TTS（网易有道，
-  论文 2026-08/arXiv 2608.11650）14 语含 th/id/vi/ms **缺 tl**，代码 Apache-2.0 但权重许可存疑
-  （HF 卡标 apache-2.0，README 只 badge code_license，姊妹仓库 R2T2 权重走网易自定义许可），用前须核原文。
-  ⚠️ **k2-fsa/OmniVoice 与生产配音服务 OmniVoice 同名但是另一个模型**（Povey 团队 600+ 语零样本 TTS，
-  权重 CC-BY-NC，训练数据含 Emilia），商用出局，引用时不得混淆。HF 官方 Open TTS Leaderboard（2026-09-30）
-  显示 VoxCPM2 带参考克隆时 WER 反而改善，但榜单语种只有 CV3-Eval 9 语、不含目标语种。
-  结论不变：「近期发布 + 全目标语种 + 可商用 + 零样本克隆」四条件同时满足的开源模型不存在。
-  语料侧同日核实 BreezeBlue 两基准与 FunCineForge/CineDub 不可用，
-  见 `docs/corpus_sourcing.md` 顶部。
+- **当前最佳与生产（2026-11-23 核验）**：r50 = r30 清洗池 + MMS-FA TL/ID 3–6s 准确短段，r/alpha 64、dropout .05、
+  lr 1e-4、batch 2×8、3 epoch、warmup≈10%（= `yaml_builder` 默认）；HF `FrankLiuDundun/voxcpm-finetune-lora`
+  rev `b6533d6c`，生产在用。r51–r55（TH 加量/准确短段、soup、均衡池、剔时长文本比极端行）均未超过 r50；
+  `voxcpm2-r46-u10` release 保留不覆盖。旧最终90与 `reserved_next_20261102` 已各用于一次验收，**不得再用于调参**，
+  新验收须另冻干净留出集。
+- **引擎与基座版本（2026-11-19 调研、2026-12-03 复核；逐模型明细在 `docs/execution_log.md` 顶部）**：**没有可平替 VoxCPM2 的开源模型**——
+  「近期发布 + th/tl/id/vi 全覆盖 + 可商用 + 零样本克隆」四条件无一同时满足：Qwen3-TTS / CosyVoice3 / IndexTTS-2 / Ming 无东南亚语种；
+  MOSS-TTS v1.5 无 id 且新增语种质量未公开（只作 Local 4B reference-only 局部对照候选，不自动训练或切换）；Higgs TTS 3 全覆盖但非商业许可；
+  Confucius4 缺 tl 且权重许可存疑；Fish S2 社区许可禁止用其输出训练任何语音模型；`k2-fsa/OmniVoice` 是 CC-BY-NC 的另一个同名模型，勿混淆。
+  生产仍 VoxCPM2 + r50 LoRA，不自行切换；任何「更好」须过分语种验收门（≥3 seed + 母语评审）。
+  VoxCPM2 主干约 2.29B 参数（榜单里的「VoxCPM 0.5B」是 VoxCPM1）；submodule 钉 `f772e49`（2.0.3-33），HF 权重快照 `32279eff` 即最新。
+  **暂不 bump**：上游 `f0c787f` 改为按清单首行推断 datasets schema，本项目清单逐行字段不齐，须先在 GPU 机用 r50 清单冒烟（见 `TODO.md`）。
 - **2026-11-17 VN/英语语料扩充（用户决定）**：在现有微调（r50 配方）基础上继续添加 VN（vi）与英语微调语料，
   并提前备好料。此决定覆盖 2026-10-19「vi 退出目标语种」（ms 仍退出）；vi 四源已按 `docs/vi_id_support.md`
   存档恢复注册，**英语同日升为目标语种**：`TARGET_LANGS=(th,tl,id,vi,en)`，zh 仍为回放；
   五目标语种的新配比未设计，en 源 role 暂仍 antiforget。⚠️ 同日核实 GigaSpeech/GigaSpeech2 的
   gated 条款原文为「仅非商业研究/教育」，与 apache-2.0 标签冲突；**用户决定接受风险暂继续用**
   （含 gigaspeech2_th/id/vi），风险记录在 `docs/corpus_sourcing.md` 顶部；详见 `TODO.md`「VN / 英语语料扩充」。
-- **当前最佳与生产（2026-11-23 核验）**：r50 = r30 清洗池 + MMS-FA TL/ID 3–6s 准确短段，r/alpha 64、dropout .05、
-  lr 1e-4、batch 2×8、3 epoch、warmup≈10%（= `yaml_builder` 默认）；HF `FrankLiuDundun/voxcpm-finetune-lora`
-  rev `b6533d6c`，生产在用。r51–r55（TH 加量/准确短段、soup、均衡池、剔时长文本比极端行）均未超过 r50；
-  `voxcpm2-r46-u10` release 保留不覆盖。旧最终90与 `reserved_next_20261102` 已各用于一次验收，**不得再用于调参**，
-  新验收须另冻干净留出集。
 - **r31–r48 阶段门系列已结束**（逐轮流水迁至 `docs/execution_log.md` 顶部）：rank/dropout/proj/stop 权重/训练 seed/
   早停/weight_decay/microbatch/warmup/enable_lm 各单变量都在小样本阶段门因个别 seed 多读或严重 CER 退化被拒；事后复核该门受 seed 噪声主导，
   **拒绝不等于该方向无效**，但也无正面证据。新离线实验沿用 `tail_policy=absolute`（尾静音 p90>0.5s 否决，较基座增量只观察），
@@ -59,7 +37,10 @@ VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语�
   每轮冻结单变量假设/预算/输入，继承排除，分语种≥5seed验证并记录push；不因平均分或loss下降晋级。
   用户要求加速并果断早停：先小样本闸门，失败即停止该方向并保留证据，不为凑满预算继续。
   目标是联合LoRA稳定改善，最终验收另留干净、未用于调参的回归；母语未评如实标注，不擅自切生产。
-- **目标语种收缩为 th / tl / id（用户 2026-10-19 决定；vi 部分已被 2026-11-17 决定覆盖，ms 部分仍生效）**：不再微调 VN（vi）与 MY（ms），优先 id / PH(tl) / th。`TARGET_LANGS`、eval 语种白名单（`SAMPLE_TEXTS`/`WER_LANGS`）、registry 的 7 个 vi/ms 源、UI 文案与配比全部同步收缩；混合配比改为 **th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5**。**代价要说清**：`omnivoice_prod_v2.jsonl` 从 182 条过滤到 118 条，所以旧报告的**总体聚合**（含 base 总体 CER 0.0774、model_card 的 910 条生成）不再可复现；但 `evaluate()` 逐 case 独立、`by_lang` 按语种聚合 ⇒ **th/tl/id 的分语种数字仍然有效、仍可跨轮对照**。归档态的 vi/ms case 文件（v1 `omnivoice_prod.jsonl`、`id_ms_prosody_probe.jsonl`、`production_vi_*`、`cfg_stability_feedback_20260924.jsonl`、`roughness_model_ab_*.json`）字节未动但**已不可复跑**（撞白名单直接 `ValueError`，这是刻意守卫，不改成静默跳过）。接入依据存档在 `docs/vi_id_support.md`（vi 部分）与 `docs/ms_support.md`；`ms_my` 命名陷阱、F5-TTS 合成源禁用、mesolitica 无许可声明三条红线**永久有效**。
+- **目标语种沿革**：2026-10-19 收缩为 th/tl/id（vi/ms 退出）→ 2026-11-17 vi 恢复、en 升为目标，**ms 仍退出**（依据存档 `docs/ms_support.md`，
+  三条永久红线见「许可红线」「语种接入结论」）。r50 口径的混合配比是 th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5；**五语种新配比未设计**。
+  `voxft.review` 的生产口径复评仍只覆盖 id/th/tl（`review.LANGS`），vi/en 尚无验收集。旧报告的**总体聚合**因 case 过滤不可复现，
+  但 `by_lang` 的 th/tl/id 分语种数字仍可跨轮对照；含 ms 行的归档 case 文件撞白名单直接 `ValueError`，是刻意守卫，不改成静默跳过。
 - r8 与 r10/r11 共 5 份 LoRA + 配置 + 步数状态已备份本机 `checkpoints/gpu_pause_20260918/`（15 文件 SHA 全部通过，记录在同目录 `verification.json`）。**未备份**全量训练数据、历史评测音频与优化器状态 ⇒ 只能建议关机，不能据此释放实例或删数据盘。
 - 旧实验数字一律保留：不重跑、不重评分、不挑低分覆盖报告，冻结的 WAV / 报告 / 评分器哈希不动。
 - **「差参考音鲁棒性」方向已结束（阴性）**：r12b 降质 ref 训练未收窄相似度退缩，不晋级；降质器与脚本已删（git 历史可取），记录见 `docs/ref_robustness.md`。重试前置是先把可信 ref 覆盖做上去。
@@ -89,7 +70,7 @@ VoxCPM 2（OpenBMB TTS）微调工作台：Tagalog/泰语/印尼语高质量语�
 - **联合模型是目标，分语种验收是前提**：任一语种相对基座退化即整轮不通过，不许用「平均变好」掩盖。
 - **本项目离线评测固定 Whisper large-v3**，不因别处 ASR 选型覆盖旧评分；带期望文本 `initial_prompt` 的分数不能和无提示分数直接比。**Whisper GPU 故障不等于需要微调或切 CPU**。
 - 分语种 ASR 首选需要同 WAV、同语言提示模式、无期望台词提示的对照，衡量误拒/漏检与 QC 总耗时，不凭 CER 最低或模型支持列表指定赢家。泰语已有「额外尾音被 Qwen 记录、Whisper 漏转」的反例 ⇒ 当前**没有**新的分语种 ASR A/B 结论。
-- **当前优先级见 `TODO.md`**：明确坏例定位 → 验收口径/稳定性 → r8 LoRA 强度 → CFG/步数/ref 单变量对照 → 现有单人录音切片配 ref 小实验。
+- **当前优先级只看 `TODO.md` 顶部「推进排序」**（零训练项 → vi/en 备料与五语种配比 → Basis 访问/母语评审闭环 → submodule bump 冒烟 → r56 三臂）；明确不做：超参重扫、加量、同配方 soup、Granary 加比重、换引擎。
 
 ## 环境
 - Python 3.11（.python-version 已固定），依赖由 **uv** 管理：`uv sync`（本地开发）、`uv sync --group qc`（启用 whisper 质检 + PyAV 视频解码）。
@@ -180,7 +161,7 @@ GPU 已 0 MiB）。三个处置，按可靠性排序：
 - `src/voxft/eval.py` — 离线评测（CER/WER/疑似漏尾/声学、`by_lang`、盲听会话）
 - `src/voxft/review.py` — **生产口径候选复评**（短句筛 → 开发集 → 留出集，判据冻结；候选以参数传入）
 - `src/voxft/lora/merge.py`、`src/voxft/hub/sync.py` — LoRA 合并、HuggingFace 上传
-- `src/voxft/ui/` — Gradio 6 Tab 页面（数据集/素材导入/训练/试听/模型管理/日志）
+- `src/voxft/ui/` — Gradio 页面，7 个 Tab（数据集/素材导入/训练/试听/盲听评估/模型管理/日志）
 - `scripts/` — 只放一次性实验接线与小工具（当前：r56 三臂、切分选料、评测集构建、增量混合审计）；可复用逻辑进 `src/voxft`，结束的实验脚本直接删（记录在 `docs/` 与 git 历史）
 - `third_party/VoxCPM/` — **官方仓库 submodule，只读，禁止直接修改**；训练入口为其内 `scripts/train_voxcpm_finetune.py`
 - `configs/` — 生成的训练 YAML；`data/`、`checkpoints/`、`work/` 为大文件产物
@@ -197,7 +178,7 @@ uv run python -m voxft.data.ingest --input ep01.mp4 --append --holdout ep01 --pr
 # 离线诊断（需 --group qc）：ASR 内容误差/疑似漏尾；自然度与情绪另做母语盲听
 uv run python -m voxft.eval base checkpoints/<run>/latest --lang th --ref-audio ref.wav --control "愤怒地，语速快"
 # 验收要的是「同一份多语种 case、base 与 checkpoint 同口径 A/B」，看报告 by_lang 有无语种退化：
-#   cases.jsonl 每行 {"text": ..., "lang": "th|tl|id", "ref_audio"?, "control"?, "seed"?}
+#   cases.jsonl 每行 {"text": ..., "lang": "th|tl|id|vi|en|zh", "ref_audio"?, "control"?, "seed"?}
 uv run python -m voxft.eval base /root/autodl-tmp/voxft_ckpt/<run>/latest \
     --lang th --texts-file cases.jsonl --seeds 42
 # 大 case 集并行加速：N 个进程各跑一片（K 从 0 起），case_id 保持原始序号，跑完合并：
@@ -219,15 +200,15 @@ cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetu
 ## 标准工作流
 1. 数据集 Tab：下载或导入已审核 JSONL → 16k / 裁静音 / 3–30s / 质检 / 声学描述 → 按身份、会话、原音频隔离 train/val → 已验证说话人整体增益 → 可信控制前缀 → split 内 ref 配对
 2. 素材导入 Tab（自备成片）：喂视频/音轨 → 自动切分转写 → 逐条试听淘汰 BGM 重的、标说话人与情绪 → 追加进原始清单 → 可选自动加工；钉一集进 `holdout.json` 当固定验证集
-3. 混合：**联合口径为 th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5**（回放全局共享，不按语种各配一份；实验起点），**按有效音频时长**采样；原始目标音频最多 3×（含嵌套混合），ref 复用另统计，验证集不重复，实际占比/曝光/联合覆盖写进 mix.json，**各语种「请求 vs 实际」占比写进 `language_shares`**——某语种吃不满会经 progress 告警，缺口不重分配给其他语种
-4. 训练 Tab：填表单 → 生成 YAML → 启动；wandb 桥接自动转发指标
+3. 混合：**r50 联合口径为 th/tl/id 等权各 28.3 分（`(100−15)/3`）+ 中文 10 + 英文 5**（回放全局共享，不按语种各配一份；五语种新配比未设计，见 `TODO.md`），**按有效音频时长**采样；原始目标音频最多 3×（含嵌套混合），ref 复用另统计，验证集不重复，实际占比/曝光/联合覆盖写进 mix.json，**各语种「请求 vs 实际」占比写进 `language_shares`**——某语种吃不满会经 progress 告警，缺口不重分配给其他语种
+4. 训练 Tab：填表单 → 生成 YAML → 启动；SwanLab 桥接自动转发指标
 5. 试听 Tab：加载 checkpoint 试听；模型管理 Tab：merge LoRA / 上传 HF
 
 ## 每轮微调的固定动作（规范，别跳过）
 1. **提交记录就是实验记录**：每轮微调的 commit message 必须写全——数据（源 id + 许可 + 时长 + 条数）、
    配比、超参（r/alpha/dropout/lr/batch×累积/epochs/实际步数/val loss 首末值）、
    **分语种验收数字（base → ckpt 的 CER/WER/疑似漏尾，逐语种列出）**、结论（通过 / 不通过 + 原因 + 下一步）。
-   日后回溯不该还需要去翻 wandb 或远程日志。跑多轮时按时间顺序读 commit 就能还原全部实验。
+   日后回溯不该还需要去翻 SwanLab 或远程日志。跑多轮时按时间顺序读 commit 就能还原全部实验。
 2. **每轮都要顺手审视代码层面**：跑流程时遇到的别扭处当轮处理掉，不留"以后"——重复字面量、失效或误导的
    默认值、只在某种 shell 下能跑的命令、量纲不对的指标、只在 UI 路径下才成立的假设。
    能修的修（**并补对应测试**），不适合修的明确记进「踩坑与约定」并写清为什么不修。
@@ -307,7 +288,7 @@ cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetu
 - **运行记录用 `python -m voxft.train.runlog` 生成，不要手抄**（从 yaml/`.plan.json`/`mix.json`/`train.log`/eval JSON 抽字段追加到 `docs/runs.md`）。`--verdict/--next/--notes` 不留空；`CER_NOISE=0.05` 各处共用；**不手改历史原始指标**。
 
 ### 数据源与语料（调研明细在 `docs/corpus_sourcing.md` 与 `docs/pitfalls.md`）
-- **数据源首选**：th 用 `thai_ser` impro / 审核后 `yodas_th`；tl 用自有真人 `drama_tl`（`filipino_emotion` 仅待审、`filswitch` 只低比例补 Taglish 发音）；id 现有训练池的表现力只有自建 `drama_id`，自然口语锚点首选 `gigaspeech2_id`；`fleurs_*` 一律只当发音补充；中英文回放 `aishell3`/`fleurs_zh`/`fleurs_en`/`replay_en`。**不能把朗读数据当去念稿感主力。**（vi/ms 的源已于 2026-10-19 从 registry 删除，首选结论见 `docs/vi_id_support.md` / `docs/ms_support.md` 存档。）
+- **数据源首选**：th 用 `thai_ser` impro / 审核后 `yodas_th`；tl 用自有真人 `drama_tl`（`filipino_emotion` 仅待审、`filswitch` 只低比例补 Taglish 发音）；id 现有训练池的表现力只有自建 `drama_id`，自然口语锚点首选 `gigaspeech2_id`；`fleurs_*` 一律只当发音补充；中英文回放 `aishell3`/`fleurs_zh`/`fleurs_en`/`replay_en`。**不能把朗读数据当去念稿感主力。**（ms 的源已于 2026-10-19 从 registry 删除；vi 四源 2026-11-17 恢复注册，尚未进过训练。首选结论见 `docs/vi_id_support.md` / `docs/ms_support.md`。）
 - **2026-10-23 新候选（未获访问/未入库，不改当前配方）**：`basis-ai/basis-global-emotions` 同时含 `id-ID`/`th-TH`/`fil-PH` 真人 steered 录音与采集期 speaker ID，是当前最强的表演与目标语同人 ref 候选；INESCO（ID 专业戏剧演员、非 HF）、Gowajee 与 Thai Elderly（TH 短句）另作小样审计。Basis 为 manual-gated，获批后许可允许商用训练与权重发布，但禁止再分发源材料、禁止可识别参与者的克隆且须署名；`given_line` 不是人工转写，全库中位 13s 也不解决短 cue。**先按 `docs/corpus_sourcing.md` 顶部新节核访问、文本、口音、时长和 ref 覆盖，不直接下载入库或启动训练。**
 - **自然口语源可用性（已逐个撞过，别重复调研）**：`gigaspeech2` **只有 th/vi/id**（现存目标语种里是 th/id），走 `kind="hf_tar"`（`refs/convert/parquet` 分支不存在但索引 API 照样返回 200，解析后必 404），**p50 4.2-6.2s，是目标语种里最贴近线上 cue 长度的现货**；`yodas2_ms` 走 sarulab-speech 的 API parquet 端点，**列是 WebDataset 原样成员不是 audio/text**（该源已删，但下载器的 404 回退与 utterances 切句路径仍在，覆盖靠 `tests/test_download.py` 里构造式 `Source` fixture 保住）；`cv22_*` 走 `kind="cv22"` 绕开加载脚本，**`client_id` 是账号级持久身份**可参与 ref 配对（**tl/fil 依旧没有**）；`filipino_speech` 行过滤后**产出率约 1%，不值**。
 - **FLEURS 全量规模**：原五语种合计 **43.9h 全 CC-BY-4.0**，加工产出率 99.3%-99.8%，edge VAD 裁完各语种 6.3-7.8h（数字是五语种时期实测，不改；现只用 th/tl/id 三份）。**时长 p50 10.4-14.1s、3-8s 只占 5.8%(fil)-24%(th)——这是它与线上 cue 长度的根本错配。** 列取 `raw_transcription`（带大小写与标点）而非 `transcription`；**两列数字序列 100% 一致**。
@@ -341,9 +322,9 @@ cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetu
 - **网络受限时不得凭记忆写语料结论**：只注册可由本仓库既有事实复现的源，其余候选写进待核实清单并附远程核实命令，规模与许可一律标「未核实」不写数字。**宁可留空也不要填一个看起来像结论的编造值。**
 
 ### 语种接入结论（逐条带 submodule `文件:行号` 的核实在 `docs/vi_id_support.md` / `docs/ms_support.md`）
-> **2026-10-19 起 vi/ms 已退出目标语种**：下面 vi 与 ms 两条是**存档依据**（核实过程与数字不改写，将来若要重启直接用），只有 id 部分是当前生效口径。
+> **ms 已于 2026-10-19 退出目标语种**，下面 ms 条是**存档依据**（核实过程与数字不改写）；vi 于 2026-11-17 恢复为目标语种，id 与 vi 两条是当前生效口径。
 - **id**：基座官方 30 语种**已含 id**（WER 1.36%，**优于 tl 的 2.63%**），无 language token/lang_id、tokenizer **0 UNK** ⇒ **submodule 零改动，别试图加语种信号**。**现有训练池无已核验的真人表演语料**，首轮表演档 **0%**；2026-10-23 新增的 Basis `id-ID` 与 INESCO 仅属待审候选，未入库前**不能声称情绪表现力改善**。基座 TN 是 zh/en 二分 ⇒ 推理侧必须 `normalize=False`，**数字/货币念法是数据侧责任**。控制前缀守卫**拦不住印尼语**（纯 ASCII 拉丁字母，与英文无法区分），只能靠标注纪律。许可全是 Apache-2.0/CC-BY/CC0，**无 SA 红线**。
-- **vi（存档）**：基座已含 vi（WER 1.56%，优于 tl 的 2.63%），同样 submodule 零改动、无已核实真人表演语料。vi 是 6 声调语言，**`ngã`/`nặng` 收尾的句尾嘎裂声有被 RMS 裁掉的风险（未实测）**；`rate` 是音节/秒、**WER 是音节级**，不与词级横比（这条量纲差异对任何音节空格正字法的语种都成立，重启时要重新纳入 `WER_LANGS` 的口径说明）。
+- **vi**：基座已含 vi（WER 1.56%，优于 tl 的 2.63%），同样 submodule 零改动、无已核实真人表演语料。vi 是 6 声调语言，**`ngã`/`nặng` 收尾的句尾嘎裂声有被 RMS 裁掉的风险（未实测）**；`rate` 是音节/秒、**WER 是音节级**，不与词级横比（这条量纲差异对任何音节空格正字法的语种都成立，重启时要重新纳入 `WER_LANGS` 的口径说明）。
 - **ms（存档）**：基座已含 ms，**ms WER 1.75% 是当年五个目标语种里唯一输给竞品的**（Fish S2-Pro 1.41%），提升空间最大；但 **MLS 两张表都没有 ms**，克隆能力基线**无官方数字可引用**，只能自己 A/B 实测。纯 ASCII、tokenizer **0 UNK**。**命名陷阱：FLEURS 的 config 是 `ms_my`，`my` 是马来西亚国家码，不是缅甸语。** CV22 与 gigaspeech2 都**没有 ms**（别再去找 `cv22_ms`/`gigaspeech2_ms`）。无 SA 红线，但 CC-BY-3.0 要求署名。**`mesolitica`（Malaysia-AI）全线无许可声明、`mesolitica/Malaysian-TTS` 是 F5-TTS 合成——两条永久禁用，与 ms 是否为目标语种无关。**
 - **泰语转写可换 `typhoon-ai/typhoon-whisper-large-v3`**（MIT，约 11000h 泰语微调），**但不是即插即用**：是 transformers 格式不是 CTranslate2，要转格式或单开路径；MIT 之外另有 OpenTyphoon T&C；**只有泰语**。优先级低于把数据搞到手。
 - **跨语言同人 ref：旧来源仍为空，Basis 只提供待核线索（2026-10-23）**：主调方确认自有配音演员没有多语言版本；FLEURS 各语种是不同众包说话人；CV 的 `client_id` 理论上跨 locale 一致但 tl 为 0、ms 要 CV23 起。Basis 的 `speaker_id` 跨 locale 一致，但三语与 zh/en 的实际重合人数尚未取得 gated 元数据核验，**不能再写「数据不存在/别再找」，也不能宣称已经获得**。⇒ 当前训练池的 `pair_references` 三级优先第一级（中/英回放）仍为空，只能落到同语种 ref；同语种 ref 仍有价值（让线上唯一在用的 `[103 ref 104][text][101 target 102]` 打包路径进入训练），但**对跨语言场景是否有正迁移必须实测，不能预判**。
@@ -363,14 +344,13 @@ cd third_party/VoxCPM && torchrun --nproc_per_node=N scripts/train_voxcpm_finetu
 
 ### 实验结论（完整数字在 `docs/runs.md`）
 - **短 cue 出分布是微调最主要的失败模式（round 1 实测，最重要的一条）**：只用 FLEURS（p50 10-14s）训出的联合 LoRA，在**线上那种 1-3s 的配音 cue 上会跑飞**，但同一份 LoRA 在 FLEURS 长度的探针上反而更好 ⇒ 退化不是"某语种变差"，是**长度出分布**；val loss 更优的 checkpoint 同样退化，**不是过训，退回去也没用**。对策是把训练数据长度分布拉到 cue 量级（`gigaspeech2` 是现货，`drama_*` 是正解）。`process_dataset` 有 `3 <= min_dur <= max_dur <= 30` 硬守卫，**不要为了塞进 1-3s 样本去拆它**。
-- **微调杠杆已探明：构成有前沿、规模是负向、结构开关未测（2026-10-23 r25/r26/r27 三轮定案）**：
-  ① **规模没有收益，别再提"加点数据和步数"**——两个独立点：r17（**69.5h** / 33416 行 / 4177 步 / 2 epoch；注意 runs.md 结论行写"77h"与配比段的 69.4764h 不一致，以自动抽取的配比段为准）判过拟合不通过（id 显著差于 r13x +0.025、id 探针 0.114 vs base 0.059）；r27（r26 配方按 (语种,源) **等比**放大 1.67×，15.0→25.0h、1390→2309 步，份额与前缀比例都不变）**没有带来任何可测收益**——id 探针 mean CER **0.0009 反而是历代最佳**、dramaprod id p90 尾静音 0.60→**0.48** 更好、v2 id CER **中位 Δ=0.0000**、剔最差 3 条后均值 Δ 仅 +0.0062；变差的是**离散坏例频次**：多读 item 4/246→**12/246**（Fisher 双侧 **p=0.072，未达显著**）、v2 id 多读 0/96→5/96（max 2.50×）、常设回归 0/8→1/8、Δsim −0.0088→−0.0142、dramaprod id CER 0.0850→0.1077 / th 0.0818→0.0962（均值被几条跑飞拖高）。⚠️ **准确表述是"无收益 + 坏例频次上升迹象"，不是"规模有害"或"内容全面变差"**（单一训练 seed、无重复训练，系统效应与实现噪声分不开）。
-  ①b **r27 暴露了一个设计时漏掉的混杂变量**：等比放大时**带 ref 的行被稀释**（1448/7412 = 19.54% → 1891/12312 = **15.36%**，相对 −21%），因为新增行只有 9.04% 带 ref（同人配对在源加工阶段就定死，剩池里更少），而三套验收全跑在 reference-only 模式下。**下次做"加量"轮必须先按 ref 覆盖率配额补，否则又是个多变量轮。** 但它不能单向解释 Δsim 退步：r10 的 ref on/off A/B 结论方向相反（带 ref 的 B 臂跨 seed/跨 cue 均值更低）。
-  ①c 已排除的解释（都有数据）：隐藏的构成漂移（新增行与继承行在 duration/rate/f0_std/energy/>15s/>20s 上全部同分布，差异 ≤3.4%）、前缀稀释（比例保持 9.8%/12.3%）、经典过拟合（epoch 仍 3、曝光 max=1、>3× 条目 0）、步数导致内容退化（借 r23 vs r24 反证：同数据下更多步数是**改善**内容的）。
-  ② **前缀剂量非单调**——Δsim(emo−plain) 在 0 / 233 / 373 / 502 行上单调（−0.0190 / −0.0145 / −0.0129 / **−0.0088**），但 826 行（r27，比例仍保持 id 9.8%/tl 12.3%）退到 −0.0142 ⇒ **502 行是局部最优，不是越多越好**；且 r27 的退步来自 th/tl 这些**非接种语种**（id 子项 −0.0103 反而略优于 r26 的 −0.0113）。
-  ③ **构成前沿已画完，没有一轮全面占优**：内容（dramaprod）**r23** 最好（id 0.0752/th 0.0773/总体 0.0478）；时长与 v2 内容 **r25** 最好（id p90 0.46、v2 总体 CER 0.0357、v2 三语种 0 跑飞）；情绪音色稳定与"无灾难级跑飞"**r26** 最好（Δsim −0.0088、id SIM 0.9166、同 ref 跨句 id 0.0129、常设回归 **0/8**、探针 0/54）。继续在同一数据池调构成只是沿前沿移动。
-  ④ **跑飞位置在轮次间随机**：r27 的 7 条 id 多读分散在三个 seed（s42 3 / s43 1 / s44 3），不再像 r18/r25/r26 那样集中在 seed44 ⇒ seed 聚集是"哪几条 case 在哪个 seed 炸"的现象，**不是模型级的稳定属性**；常设回归集里 dramaprod 那 5 条在 r26/r27 上都是干净的（≤1.04×）。
-  ⑤ 唯一还没做过单变量的杠杆是 **`enable_proj=true`**（结构开关，不属数据/规模；r9 是组合拳不能归因，其 SIM 0.9121→0.9074、en ref 0.8272→0.8159 是**偏负的先验**）。要动它得先把功效提到 5 seed，否则 ±0.009 的 SIM 变化判不出来。
+- **微调杠杆已探明：构成有前沿、规模无收益（r25/r26/r27 定案；逐项数字在 `docs/execution_log.md` 顶部与 `docs/runs.md`）**：
+  ① **别再提「加点数据和步数」**——r17（69.5h）过拟合不通过；r27（r26 等比放大 1.67×）无可测收益，离散坏例频次有上升迹象（多读 4/246→12/246，p=0.072 未达显著）。准确表述是「无收益 + 坏例频次上升迹象」，不是「规模有害」（单一训练 seed）。
+  ② **加量轮必须先按 ref 覆盖率配额补**：r27 等比放大把带 ref 行从 19.5% 稀释到 15.4%，成了多变量轮。
+  ③ 前缀剂量非单调，502 行是局部最优，不是越多越好。
+  ④ 构成前沿已画完（内容 r23 / 时长 r25 / 情绪音色稳定 r26），没有一轮全面占优；同一数据池再调构成只是沿前沿移动。
+  ⑤ 跑飞位置在轮次间随机，seed 聚集不是模型级稳定属性。
+  ⑥ `enable_proj=true` 仍未做单变量（r9 是组合拳，先验偏负）；要动先把功效提到 5 seed，否则 ±0.009 的 SIM 变化判不出来。
 - **tl 当前训练池的可信同人 ref 仍为零；Basis `fil-PH` 是待审候选（2026-10-23）**：现有唯一 tl 训练源 `fleurs_tl`（1833 行）**全部 `speaker=fleurs_tl:unknown`、`speaker_verified=0`、无 `session`、无 `ref_audio`** ⇒ 按「身份未知默认不配 ref」的纪律，当前 tl 的 `reference_only` 行仍凑不出来，**线上唯一在用的 `[103 ref 104][text][101 target 102]` 打包路径在 tl 上从未进入训练**（r18/r23/r26/r27 的 tl 带 ref 行都是 0）。Basis 的采集期 speaker ID 使补齐成为可能，但须先获访问并审文本、身份覆盖与音频；未通过前不改训练结论。cv22 无 tl、FLEURS 无身份仍是死路；自然 Taglish 短对白仍需 `drama_tl` 或付费授权。
 - **被实测否掉的假设要老实改掉**：曾把 vi/id 数字 case 退化归因为"带数字训练时长下降"，据此提高 FLEURS 份额后带数字时长确实恢复了，**但 vi CER 反而恶化**。⇒ 真正的关键是**长度分布**，带数字时长与结果无因果关系。
 - **val loss 不能用来选 checkpoint**：val loss 全程最优的那轮验收指标反而最差，val 最优的中间 step 在**所有语种**上都不如 `latest`。三轮一致 ⇒ **一律交付 `latest`**，val loss 只用来看有没有发散。**机制已核实（2026-10-23）**：官方 `validate()` 只跑 val_loader 的前 `max_val_batches = 10` 个 batch（`third_party/VoxCPM/scripts/train_voxcpm_finetune.py:390`），而 `build_dataloader` 对 val **也是 `shuffle=True`**（`src/voxcpm/training/data.py:253`，train/val 共用）⇒ 每次验证只是**约 20 条随机样本**（val 集有 1367 条）的估计。实测形态：r25 的 val 在 0.9384 与 1.0205 之间**逐次交替**，正是换了一批随机样本。**所以 runs.md 里所有「val loss 首→末」都是 20 条子集的数，跨轮比较无意义**（r25 的 0.9384 vs r18 的 0.9273 不能读成"更差"），`runlog` 输出已自带该告示。submodule 只读改不了，要真收敛曲线只能自己按固定子集重算。
